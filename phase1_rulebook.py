@@ -1,0 +1,113 @@
+import json
+import os
+from typing import List, Dict
+from core_architecture import IRulebook
+
+
+class IronswornRulebook(IRulebook):
+    def __init__(self, filepath="ironsworn.json"):
+        # CHANGED: Default filename to 'ironsworn.json'
+        self.filepath = filepath
+        self.data = self._load_data()
+
+        self.moves_index = self._build_move_index()
+        self.oracles_index = self._build_oracle_index()
+
+    def _load_data(self):
+        if not os.path.exists(self.filepath):
+            print(f"⚠️  WARNING: {self.filepath} not found.")
+            print("   Please download 'ironsworn.json' from the Datasworn repo")
+            print("   and place it in this folder.")
+            return {}
+
+        with open(self.filepath, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            # DataSworn 1.x wraps the content in a root object.
+            # We want the content inside the 'moves' and 'oracles' keys.
+            return data
+
+    def _build_move_index(self) -> Dict[str, str]:
+        """
+        Flattens the complex Datasworn JSON into a simple
+        {'move_name': 'move_text'} dictionary.
+        Supports classic Ironsworn ruleset: top-level "moves" with categories
+        whose "contents" hold moves; move text is in trigger.text.
+        """
+        index = {}
+        if not self.data:
+            return index
+
+        try:
+            # Classic ruleset: data["moves"] = { "adventure": {...}, "suffer": {...}, ... }
+            categories = self.data.get("moves", {})
+
+            for cat_key, category in categories.items():
+                # Each category has "contents" with move_id -> move_data
+                for move_key, move_data in category.get("contents", {}).items():
+                    # Move text lives in trigger.text (not top-level "text")
+                    trigger = move_data.get("trigger") or {}
+                    move_text = trigger.get("text", "No text available.")
+                    index[move_key] = move_text
+                    name = move_data.get("name", "")
+                    if name:
+                        index[name.lower().replace(" ", "_")] = move_text
+
+        except Exception as e:
+            print(f"❌ Error indexing moves: {e}")
+
+        return index
+
+    def _build_oracle_index(self) -> Dict[str, List[str]]:
+        """
+        Flattens Oracle tables into simple lists of strings.
+        Supports classic Ironsworn ruleset: top-level "oracles" with collections
+        whose "contents" hold tables; each table has "rows" with "text".
+        """
+        index = {}
+        if not self.data:
+            return index
+
+        try:
+            # Classic ruleset: data["oracles"] = { "action_and_theme": {...}, ... }
+            oracles = self.data.get("oracles", {})
+
+            for oracle_coll in oracles.values():
+                # Each collection has "contents" with table_id -> table_data
+                for table_key, table_data in oracle_coll.get("contents", {}).items():
+                    options = []
+                    for row in table_data.get("rows", []):
+                        options.append(row.get("text", ""))
+
+                    index[table_key] = options
+                    name = table_data.get("name", "")
+                    if name:
+                        index[name.lower().replace(" ", "_")] = options
+
+        except Exception as e:
+            print(f"❌ Error indexing oracles: {e}")
+
+        return index
+
+    # --- THE INTERFACE IMPLEMENTATION ---
+
+    def get_move_text(self, move_id: str) -> str:
+        """Returns the text of a move, or a placeholder if missing."""
+        # Normalize input (handle "Face Danger" vs "face_danger")
+        key = move_id.lower().replace(" ", "_")
+        return self.moves_index.get(key, f"Move '{move_id}' not found in Datasworn.")
+
+    def get_oracle_table(self, table_name: str) -> List[str]:
+        """Returns the list of outcomes for a table."""
+        key = table_name.lower().replace(" ", "_")
+        return self.oracles_index.get(key, ["Table not found."])
+
+    def search_rules(self, query: str) -> List[str]:
+        """
+        Phase 1 Search: Simple keyword matching in move names.
+        """
+        query = query.lower()
+        results = []
+        for name in self.moves_index.keys():
+            if query in name:
+                results.append(name)
+        return list(set(results))[:5]  # Limit to 5 hits

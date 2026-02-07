@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from pydantic import ValidationError
 from core_architecture import ActionProposal, OutcomeType
 from phase1_mechanics import IronswornMechanics
+from phase1_rulebook import IronswornRulebook
 
 # Import your new models
 from ironsworn_models import IronswornCharacter, StatName, Rank, Condition
@@ -126,3 +127,23 @@ if 0.99 <= total <= 1.01:
     print("✅ PASSED (probabilities sum to 1.0)")
 else:
     print(f"❌ FAILED (probabilities sum to {total})")
+
+print("\n--- TEST 6: Rulebook (moves + oracles) ---")
+book = IronswornRulebook()
+
+# Test A: Fetch a specific move (text comes from move trigger in ironsworn.json)
+print("Fetching 'Face Danger'...", end=" ")
+text = book.get_move_text("face_danger")
+if "When you attempt something risky" in text:
+    print("✅ PASSED (Found move trigger text)")
+else:
+    print(f"❌ FAILED (Got: {text[:80]})")
+
+# Test B: Fetch an Oracle table (Action oracle from ironsworn.json)
+print("Fetching 'Action' Oracle...", end=" ")
+table = book.get_oracle_table("action")
+if len(table) > 10:
+    print(f"✅ PASSED (Found {len(table)} rows)")
+    print(f"   Sample: {table[0]}, {table[1]}, {table[2]}")
+else:
+    print("❌ FAILED (Table empty or not found)")

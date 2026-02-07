@@ -1,20 +1,27 @@
 import random
 from typing import List, Dict, Optional, Tuple
-from core_architecture import IMechanics, ResolutionResult, OutcomeType, DieRoll, ActionProposal
+from core_architecture import (
+    IMechanics,
+    ResolutionResult,
+    OutcomeType,
+    DieRoll,
+    ActionProposal,
+)
 from ironsworn_models import IronswornCharacter, StatName
 
 # Monte Carlo sample size for calculate_odds (higher = more accurate, slower)
 ODDS_SIMULATION_TRIALS = 100_000
 
+
 class IronswornMechanics(IMechanics):
-    def resolve_action(self, 
-                       proposal: ActionProposal, 
-                       manual_dice: Optional[List[int]] = None) -> ResolutionResult:
+    def resolve_action(
+        self, proposal: ActionProposal, manual_dice: Optional[List[int]] = None
+    ) -> ResolutionResult:
         """
         Executes a move using standard Ironsworn mechanics:
         Action Score (d6 + stat + adds) vs Challenge Dice (2d10).
         """
-        
+
         # 1. Roll the Dice (or use manual values for testing)
         if manual_dice:
             action_die = manual_dice[0]
@@ -34,8 +41,10 @@ class IronswornMechanics(IMechanics):
         # Weak Hit: Beat one challenge die
         # Miss: Beat neither
         successes = 0
-        if action_score > challenge1: successes += 1
-        if action_score > challenge2: successes += 1
+        if action_score > challenge1:
+            successes += 1
+        if action_score > challenge2:
+            successes += 1
 
         if successes == 2:
             outcome = OutcomeType.SUCCESS
@@ -45,8 +54,8 @@ class IronswornMechanics(IMechanics):
             outcome = OutcomeType.FAILURE
 
         # 4. Check for Matches (The "Twist" Mechanic)
-        match_trigger = (challenge1 == challenge2)
-        
+        match_trigger = challenge1 == challenge2
+
         # Crit logic: Ironsworn doesn't have "Crit Success" vs "Crit Fail" as distinct data types
         # in the standard rules, but a Match on a Miss is a distinct narrative severity.
         # We handle this by flagging match_trigger=True.
@@ -69,11 +78,11 @@ class IronswornMechanics(IMechanics):
             rolls=[
                 DieRoll("d6", action_die, "Action Die"),
                 DieRoll("d10", challenge1, "Challenge Die 1"),
-                DieRoll("d10", challenge2, "Challenge Die 2")
+                DieRoll("d10", challenge2, "Challenge Die 2"),
             ],
             match_trigger=match_trigger,
             resource_updates=resource_updates,
-            raw_formula=f"d6({action_die}) + {proposal.stat_to_roll}({proposal.base_value}) + adds({proposal.adds}) vs {challenge1}, {challenge2}"
+            raw_formula=f"d6({action_die}) + {proposal.stat_to_roll}({proposal.base_value}) + adds({proposal.adds}) vs {challenge1}, {challenge2}",
         )
 
     def calculate_odds(self, stat_val: int, adds: int) -> Dict[str, float]:
@@ -94,14 +103,24 @@ class IronswornMechanics(IMechanics):
             challenge1 = random.randint(1, 10)
             challenge2 = random.randint(1, 10)
             action_score = min(10, action_die + stat_val + adds)
-            successes = (1 if action_score > challenge1 else 0) + (1 if action_score > challenge2 else 0)
+            successes = (1 if action_score > challenge1 else 0) + (
+                1 if action_score > challenge2 else 0
+            )
             match_trigger = challenge1 == challenge2
             if successes == 2:
-                outcome = OutcomeType.CRITICAL_SUCCESS if match_trigger else OutcomeType.SUCCESS
+                outcome = (
+                    OutcomeType.CRITICAL_SUCCESS
+                    if match_trigger
+                    else OutcomeType.SUCCESS
+                )
             elif successes == 1:
                 outcome = OutcomeType.PARTIAL
             else:
-                outcome = OutcomeType.CRITICAL_FAILURE if match_trigger else OutcomeType.FAILURE
+                outcome = (
+                    OutcomeType.CRITICAL_FAILURE
+                    if match_trigger
+                    else OutcomeType.FAILURE
+                )
             counts[outcome] += 1
         n = ODDS_SIMULATION_TRIALS
         return {outcome.value: counts[outcome] / n for outcome in OutcomeType}
