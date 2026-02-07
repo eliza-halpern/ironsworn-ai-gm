@@ -46,6 +46,7 @@ class ResolutionResult:
     match_trigger: bool  # Specific to Ironsworn (doubles)
     resource_updates: Dict[str, int] = field(default_factory=dict)
     narrative_cues: List[str] = field(default_factory=list)  # e.g. "Twist detected"
+    raw_formula: str = ""  # Human-readable formula, e.g. "d6(4) + edge(3) vs 2, 4"
 
 
 @dataclass

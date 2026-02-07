@@ -2,6 +2,8 @@ import os
 import json
 from dotenv import load_dotenv
 from pydantic import ValidationError
+from core_architecture import ActionProposal, OutcomeType
+from phase1_mechanics import IronswornMechanics
 
 # Import your new models
 from ironsworn_models import IronswornCharacter, StatName, Rank, Condition
@@ -71,3 +73,56 @@ try:
     )
 except ValidationError as e:
     print("✅ PASSED: System rejected the fake stat.")
+print("\n--- TEST 4: Mechanics Engine ---")
+mech = IronswornMechanics()
+
+# Scenario: Trying to 'Face Danger' with +2 Edge
+proposal = ActionProposal(
+    move_id="face_danger",
+    move_name="Face Danger",
+    stat_to_roll="edge",
+    base_value=2,
+    adds=0,
+    risk_level="Risky",
+    reasoning="Testing mechanics",
+)
+
+# Test A: A clear Strong Hit (Manual Dice)
+# Action: 4 (d6) + 2 (stat) = 6
+# Challenge: 2, 4
+# Result: 6 > 2 AND 6 > 4 -> Strong Hit
+print("Test A (Strong Hit): ", end="")
+result_a = mech.resolve_action(proposal, manual_dice=[4, 2, 4])
+if result_a.outcome == OutcomeType.SUCCESS:
+    print(f"✅ PASSED ({result_a.outcome.value})")
+else:
+    print(f"❌ FAILED (Got {result_a.outcome.value})")
+
+# Test B: A Miss with a Match (Complication)
+# Action: 1 (d6) + 2 (stat) = 3
+# Challenge: 5, 5 (Match!)
+# Result: 3 is NOT > 5 -> Miss + Match
+print("Test B (Miss + Match): ", end="")
+result_b = mech.resolve_action(proposal, manual_dice=[1, 5, 5])
+if result_b.outcome == OutcomeType.FAILURE and result_b.match_trigger:
+    print(f"✅ PASSED ({result_b.outcome.value} + MATCH)")
+else:
+    print(f"❌ FAILED (Got {result_b.outcome.value}, Match: {result_b.match_trigger})")
+
+# Test C: Real Random Roll
+print("Test C (Random Roll): ", end="")
+result_c = mech.resolve_action(proposal)
+print(f"Rolled: {result_c.raw_formula} -> {result_c.outcome.value}")
+
+print("\n--- TEST 5: Calculating Odds ---")
+# Same stat setup as Test 4: +2 Edge, +0 adds
+odds = mech.calculate_odds(stat_val=2, adds=0)
+total = sum(odds.values())
+print(f"Odds for stat=2, adds=0 (Monte Carlo):")
+for outcome_name, prob in odds.items():
+    print(f"   {outcome_name}: {prob:.2%}")
+print(f"   Total: {total:.4f} (should be ~1.0)")
+if 0.99 <= total <= 1.01:
+    print("✅ PASSED (probabilities sum to 1.0)")
+else:
+    print(f"❌ FAILED (probabilities sum to {total})")

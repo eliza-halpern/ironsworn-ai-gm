@@ -1,4 +1,4 @@
-from ppydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Dict, Optional, Set
 from enum import Enum
 
