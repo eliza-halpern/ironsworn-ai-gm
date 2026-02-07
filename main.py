@@ -1,149 +1,97 @@
 import os
-import json
 from dotenv import load_dotenv
-from pydantic import ValidationError
-from core_architecture import ActionProposal, OutcomeType
+
+# Import Phase 1 Modules
+from ironsworn_models import IronswornCharacter, StatName
+from phase1_models import IronswornGameState
 from phase1_mechanics import IronswornMechanics
 from phase1_rulebook import IronswornRulebook
+from phase1_agent import IronswornGMAgent
+from core_architecture import ActionProposal, ResolutionResult
 
-# Import your new models
-from ironsworn_models import IronswornCharacter, StatName, Rank, Condition
-
-# 1. Environment Setup
+# Load Env
 load_dotenv()
-if not os.getenv("OPENAI_API_KEY"):
-    print("⚠️  WARNING: No API Key found. (This is okay for Phase 1 testing)")
-else:
-    print("✅ Secure environment loaded.")
 
-print("\n--- TEST 1: Creating a Valid Character ---")
-try:
-    # Create "Kara", a typical Ironsworn protagonist
+
+# --- THE GAME LOOP ---
+def run_game():
+    print("\n⚔️  INITIALIZING IRONSWORN SYSTEM (PHASE 1) ⚔️")
+
+    # 1. Setup Architecture
     hero = IronswornCharacter(
-        name="Kara the Ironbound",
-        stats={
-            StatName.EDGE: 3,
-            StatName.HEART: 2,
-            StatName.IRON: 1,
-            StatName.SHADOW: 2,
-            StatName.WITS: 1,
-        },
-        bonds=5,  # 5 ticks of progress
-        xp_earned=2,
+        name="Kara", stats={"edge": 3, "heart": 2, "iron": 1, "shadow": 2, "wits": 1}
     )
+    state = IronswornGameState(hero)
 
-    # Simulate taking some damage
-    hero.health.current = 3
+    rulebook = IronswornRulebook()
+    mechanics = IronswornMechanics()
+    gm = IronswornGMAgent(model_name="gpt-4o-mini")  # Use mini for speed/cost
 
-    # Simulate gaining a debility
-    hero.debilities.add(Condition.WOUNDED)
+    print(f"✅ Hero Loaded: {hero.name} (Edge: {hero.stats['edge']})")
+    print("✅ System Ready. Type 'quit' to exit.\n")
 
-    print(f"✅ Success! Created {hero.name}")
-    print(f"   Health: {hero.health.current}/{hero.health.max_value}")
-    print(f"   Status: {hero.debilities}")
-    print(f"   Data Dump:\n{hero.model_dump_json(indent=2)}")
+    # Initial context for the user (opening scene; None if API fails)
+    print("   🔍 GM is setting the scene...", end="\r")
+    opening = gm.deliver_opening_scene(hero.name)
+    if opening:
+        print(f"\n📝 {opening}\n")
+        state.chat_history.append({"role": "assistant", "content": opening})
+    else:
+        print("\n📝 (No opening scene—check API key or use a move to start.)\n")
 
-except ValidationError as e:
-    print(f"❌ Failed to create hero: {e}")
+    # 2. Main Loop
+    while True:
+        user_input = input(f"\n[{hero.name}] > ")
+        if user_input.lower() in ["quit", "exit"]:
+            break
 
-print("\n--- TEST 2: The 'Crash Proof' Check ---")
-print("Attempting to give a character 10 Health (Max is 5)...")
-try:
-    cheater = IronswornCharacter(
-        name="Cheater",
-        health={"current": 10, "max_value": 5},  # This violates the 'le=5' rule
-    )
-    print("❌ ERROR: The system allowed invalid health! (Validation failed)")
-except ValidationError as e:
-    print("✅ PASSED: The system caught the error!")
-    # Use standard library pprint or just print the error details
-    print(f"   Error Message: {e.errors()[0]['msg']}")
+        # A. Perceive (adds user_input explicitly in its own message list)
+        print("   🔍 GM is thinking...", end="\r")
+        move_id = gm.perceive_intent(user_input, rulebook, state.chat_history)
 
-print("\n--- TEST 3: Enum Strictness ---")
-print("Attempting to add a fake stat 'Laziness'...")
-try:
-    broken = IronswornCharacter(
-        name="Broken",
-        stats={
-            StatName.EDGE: 1,
-            "laziness": 5,  # This is not in the Enum
-            StatName.IRON: 1,
-            StatName.SHADOW: 1,
-            StatName.WITS: 1,
-        },
-    )
-except ValidationError as e:
-    print("✅ PASSED: System rejected the fake stat.")
-print("\n--- TEST 4: Mechanics Engine ---")
-mech = IronswornMechanics()
+        # Record user message NOW so all subsequent calls see it
+        state.chat_history.append({"role": "user", "content": user_input})
 
-# Scenario: Trying to 'Face Danger' with +2 Edge
-proposal = ActionProposal(
-    move_id="face_danger",
-    move_name="Face Danger",
-    stat_to_roll="edge",
-    base_value=2,
-    adds=0,
-    risk_level="Risky",
-    reasoning="Testing mechanics",
-)
+        if move_id == "narrative_only":
+            reply = gm.respond_narrative(
+                user_input, state.log_history, hero.name, state.chat_history
+            )
+            if reply:
+                print(f"\n🗣️  GM: {reply}")
+                state.chat_history.append({"role": "assistant", "content": reply})
+            else:
+                print("🗣️  GM: (No response—check API key.)")
+            continue
 
-# Test A: A clear Strong Hit (Manual Dice)
-# Action: 4 (d6) + 2 (stat) = 6
-# Challenge: 2, 4
-# Result: 6 > 2 AND 6 > 4 -> Strong Hit
-print("Test A (Strong Hit): ", end="")
-result_a = mech.resolve_action(proposal, manual_dice=[4, 2, 4])
-if result_a.outcome == OutcomeType.SUCCESS:
-    print(f"✅ PASSED ({result_a.outcome.value})")
-else:
-    print(f"❌ FAILED (Got {result_a.outcome.value})")
+        print(f"   💡 Identified Move: {move_id}")
 
-# Test B: A Miss with a Match (Complication)
-# Action: 1 (d6) + 2 (stat) = 3
-# Challenge: 5, 5 (Match!)
-# Result: 3 is NOT > 5 -> Miss + Match
-print("Test B (Miss + Match): ", end="")
-result_b = mech.resolve_action(proposal, manual_dice=[1, 5, 5])
-if result_b.outcome == OutcomeType.FAILURE and result_b.match_trigger:
-    print(f"✅ PASSED ({result_b.outcome.value} + MATCH)")
-else:
-    print(f"❌ FAILED (Got {result_b.outcome.value}, Match: {result_b.match_trigger})")
+        # B. Propose
+        proposal = gm.propose_action(move_id, state)
+        print(
+            f"   🎲 Proposal: Roll +{proposal.stat_to_roll.upper()} ({proposal.base_value})"
+        )
 
-# Test C: Real Random Roll
-print("Test C (Random Roll): ", end="")
-result_c = mech.resolve_action(proposal)
-print(f"Rolled: {result_c.raw_formula} -> {result_c.outcome.value}")
+        confirm = input("      Proceed? [Y/n] > ")
+        if confirm.lower() == "n":
+            print("Action cancelled.")
+            continue
 
-print("\n--- TEST 5: Calculating Odds ---")
-# Same stat setup as Test 4: +2 Edge, +0 adds
-odds = mech.calculate_odds(stat_val=2, adds=0)
-total = sum(odds.values())
-print(f"Odds for stat=2, adds=0 (Monte Carlo):")
-for outcome_name, prob in odds.items():
-    print(f"   {outcome_name}: {prob:.2%}")
-print(f"   Total: {total:.4f} (should be ~1.0)")
-if 0.99 <= total <= 1.01:
-    print("✅ PASSED (probabilities sum to 1.0)")
-else:
-    print(f"❌ FAILED (probabilities sum to {total})")
+        # C. Execute
+        result = gm.execute_turn(proposal, mechanics)
 
-print("\n--- TEST 6: Rulebook (moves + oracles) ---")
-book = IronswornRulebook()
+        # D. Narrate (chat_history already has the current user input)
+        story = gm.narrate_outcome(result, state.log_history, state.chat_history)
 
-# Test A: Fetch a specific move (text comes from move trigger in ironsworn.json)
-print("Fetching 'Face Danger'...", end=" ")
-text = book.get_move_text("face_danger")
-if "When you attempt something risky" in text:
-    print("✅ PASSED (Found move trigger text)")
-else:
-    print(f"❌ FAILED (Got: {text[:80]})")
+        # E. Output
+        print(f"\n📝 {story}")
+        print(
+            f"   (Mech: {result.outcome.value} | Score {result.score} vs {result.rolls[1].value},{result.rolls[2].value})"
+        )
 
-# Test B: Fetch an Oracle table (Action oracle from ironsworn.json)
-print("Fetching 'Action' Oracle...", end=" ")
-table = book.get_oracle_table("action")
-if len(table) > 10:
-    print(f"✅ PASSED (Found {len(table)} rows)")
-    print(f"   Sample: {table[0]}, {table[1]}, {table[2]}")
-else:
-    print("❌ FAILED (Table empty or not found)")
+        # Update log and record GM response
+        state.log_history.append(f"Action: {user_input} -> {result.outcome.value}")
+        state.chat_history.append({"role": "assistant", "content": story})
+
+
+if __name__ == "__main__":
+    run_game()

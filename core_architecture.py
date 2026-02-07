@@ -72,6 +72,7 @@ class GameSnapshot:
     timestamp: str
     character_data: Dict[str, Any]
     log_history: List[str]
+    chat_history: List[Dict[str, str]] = field(default_factory=list)
 
 
 # ==========================================
@@ -146,11 +147,17 @@ class IGameMaster(ABC):
     """The Orchestrator (LangGraph or Hardcoded Loop)."""
 
     @abstractmethod
-    def perceive_intent(self, user_input: str, rulebook: IRulebook) -> str:
+    def perceive_intent(
+        self,
+        user_input: str,
+        rulebook: IRulebook,
+        chat_history: Optional[List[Dict[str, str]]] = None,
+    ) -> str:
         """
         Step 1: Classification.
         Decides IF a move triggers and WHICH one.
         Returns move_id (e.g. 'face_danger').
+        chat_history: recent conversation for context (user/assistant messages).
         """
         pass
 
@@ -174,12 +181,40 @@ class IGameMaster(ABC):
         pass
 
     @abstractmethod
-    def narrate_outcome(self, resolution: ResolutionResult, context: List[str]) -> str:
+    def narrate_outcome(
+        self,
+        resolution: ResolutionResult,
+        context: List[str],
+        chat_history: Optional[List[Dict[str, str]]] = None,
+    ) -> str:
         """
         Step 4: The Story.
         Weaves the math into the narrative.
+        chat_history: recent conversation so narration stays consistent.
         """
         pass
+
+    def deliver_opening_scene(self, hero_name: str) -> Optional[str]:
+        """
+        Optional: narrative context before the first player input (e.g. scene-setting).
+        Called once at session start. Return None or empty string to skip.
+        """
+        return None
+
+    def respond_narrative(
+        self,
+        user_input: str,
+        context: List[str],
+        hero_name: str,
+        chat_history: Optional[List[Dict[str, str]]] = None,
+    ) -> Optional[str]:
+        """
+        Optional: GM reply when the player's input is narrative-only (no move).
+        Must stay purely narrative—no dice, no move resolution, no mechanics.
+        chat_history: recent conversation so the GM stays consistent.
+        Return None to skip or on failure.
+        """
+        return None
 
 
 # ==========================================
