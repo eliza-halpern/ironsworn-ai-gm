@@ -31,29 +31,30 @@ class Condition(str, Enum):
     CORRUPTED = "Corrupted"
     # Supply/Gear related
     UNPREPARED = "Unprepared"
-    ENCUMBERED = "Encumbered"
+    ENCUMBERED = "Encumbered"  # Future: triggered by gear/inventory system
     # Curse related
-    CURSED = "Cursed"
-    TORMENTED = "Tormented"
+    CURSED = "Cursed"          # Future: triggered by narrative curse events
+    TORMENTED = "Tormented"    # Future: triggered by narrative trauma events
 
 
 # 2. Sub-Models
 class MomentumTrack(BaseModel):
     current: int = Field(default=2, ge=-6, le=10)
-    max_value: int = 10
-    reset_value: int = 2
+    max_value: int = 10    # Future: use in effective_momentum_max instead of hardcoded 10
+    reset_value: int = 2   # Future: use when implementing momentum burn (reset momentum to this value)
 
 
 class HealthTrack(BaseModel):
     current: int = Field(default=5, ge=0, le=5)
-    max_value: int = 5
+    max_value: int = 5  # Future: use in update_resource instead of hardcoded 5
 
 
 class Asset(BaseModel):
     name: str  # e.g., "Pathfinder"
     category: str  # "Path", "Combat Talent", etc.
     abilities: List[str]  # The specific text or IDs of enabled abilities
-    health: Optional[int] = None  # For Companions (0-4 or 0-5)
+    health: Optional[int] = None  # Future: companion damage/healing during play (0-4 or 0-5)
+    move_bonuses: Dict[str, int] = {}  # move_id -> +adds (e.g. {"strike": 1})
 
 
 class ProgressTrack(BaseModel):
@@ -98,20 +99,13 @@ class ProgressTrack(BaseModel):
         return added
 
 
-class Vow(BaseModel):
-    name: str
-    rank: Rank
-    progress: int = Field(default=0, ge=0, le=10)  # Progress boxes (0-10)
-    is_completed: bool = False
-
-
 # 3. The Master Schema
 class IronswornCharacter(BaseModel):
     name: str
 
     # Experience (Ticks, not full points)
     xp_earned: int = 0
-    xp_spent: int = 0
+    xp_spent: int = 0  # Future: decremented when XP spending/upgrade system is implemented
 
     # Stats
     stats: Dict[StatName, int] = {
@@ -130,7 +124,9 @@ class IronswornCharacter(BaseModel):
 
     # Progress Tracks
     bonds: int = Field(default=0, ge=0, le=40)  # 4 ticks per box * 10 boxes = 40 ticks
-    vows: List[Vow] = []
+    # Vows are tracked via ProgressTrack (track_type="vow") in IronswornGameState,
+    # not on the character model. This supports multiple concurrent vows with
+    # tick-level granularity and rank-aware progress marking.
 
     # Assets & Conditions
     assets: List[Asset] = []

@@ -1,14 +1,16 @@
 import uuid
+import random
 from dotenv import load_dotenv
 from langfuse import observe, propagate_attributes, get_client
 
 # Import Phase 1 Modules
-from ironsworn_models import IronswornCharacter, ProgressTrack, Rank
+from ironsworn_models import IronswornCharacter, ProgressTrack, Rank, Asset
 from phase1_models import IronswornGameState
 from phase1_mechanics import IronswornMechanics
 from phase1_rulebook import IronswornRulebook
 from phase1_agent import IronswornGMAgent
-from core_architecture import ActionProposal
+from phase1_logger import JSONLInteractionLogger
+from core_architecture import ActionProposal, OutcomeType
 
 # Load Env
 load_dotenv()
@@ -19,6 +21,15 @@ SESSION_ID = str(uuid.uuid4())
 # Default rank for auto-created tracks (Phase 1 simplification)
 DEFAULT_FOE_RANK = Rank.DANGEROUS
 DEFAULT_JOURNEY_RANK = Rank.DANGEROUS
+
+# XP awarded per vow rank on completion (Ironsworn rules)
+XP_PER_RANK = {
+    Rank.TROUBLESOME: 1,
+    Rank.DANGEROUS: 2,
+    Rank.FORMIDABLE: 3,
+    Rank.EXTREME: 4,
+    Rank.EPIC: 5,
+}
 
 
 # ──────────────────────────────────────────────
@@ -109,7 +120,7 @@ def process_turn(gm, user_input, state, rulebook, hero):
 
 
 @observe(name="resolve_move")
-def resolve_move(gm, proposal, state, mechanics):
+def resolve_move(gm, proposal, state, mechanics, rulebook=None):
     """
     Top-level trace for dice execution + narration.
     Handles both action rolls and progress rolls.
@@ -117,14 +128,36 @@ def resolve_move(gm, proposal, state, mechanics):
     # Check if this move uses a progress roll instead of an action roll
     if proposal.move_id in gm.PROGRESS_ROLL_MOVES:
         track_type = gm.PROGRESS_ROLL_MOVES[proposal.move_id]
-        track = state.get_track(track_type)
-        if track:
+        best = state.find_best_track(track_type)
+        if best:
+            _, track = best
             result = mechanics.resolve_progress_roll(track.progress_score)
         else:
-            # No active track — fall back to action roll with 0 progress
+            # No active track — fall back to progress roll with 0
             result = mechanics.resolve_progress_roll(0)
     else:
         result = gm.execute_turn(proposal, mechanics)
+
+    # Append state-based narrative cues so the storyteller LLM has context
+    if state.get_stat("health") <= 1:
+        result.narrative_cues.append("Hero is badly wounded and vulnerable.")
+    if state.get_stat("spirit") <= 1:
+        result.narrative_cues.append("Hero is shaken and demoralized.")
+    combat_track = state.get_track("combat")
+    if combat_track and combat_track.progress_score >= 8:
+        result.narrative_cues.append("The foe is badly wounded and near defeat.")
+    if state.character.debilities:
+        conditions = ", ".join(c.value for c in state.character.debilities)
+        result.narrative_cues.append(f"Hero suffers from: {conditions}")
+
+    # On a miss, roll Action + Theme oracles for a "Pay the Price" consequence hint
+    if rulebook and result.outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE):
+        action_table = rulebook.get_oracle_table("action")
+        theme_table = rulebook.get_oracle_table("theme")
+        # Only generate hint if both tables are real (not the "Table not found." fallback)
+        if action_table != ["Table not found."] and theme_table != ["Table not found."]:
+            oracle_hint = f"{random.choice(action_table)} + {random.choice(theme_table)}"
+            result.narrative_cues.append(f"Pay the Price oracle hint: {oracle_hint}")
 
     story = gm.narrate_outcome(result, state.log_history, state.chat_history)
     return result, story
@@ -184,11 +217,14 @@ def handle_progress_effects(move_id, result, state, gm):
             messages.append(f"🗺️  Journey started: {track.name} ({track.rank.value})")
 
     elif move_id == "swear_an_iron_vow":
-        # Create a vow track
+        # Create a vow track with a unique key (supports multiple concurrent vows)
+        vow_key = state.create_vow_key()
+        existing_vows = state.find_tracks_by_type("vow")
+        vow_label = "Iron Vow" if not existing_vows else f"Iron Vow ({len(existing_vows) + 1})"
         track = ProgressTrack(
-            name="Iron Vow", rank=Rank.DANGEROUS, track_type="vow"
+            name=vow_label, rank=Rank.DANGEROUS, track_type="vow"
         )
-        state.set_track("vow", track)
+        state.set_track(vow_key, track)
         messages.append(f"🔥 Vow sworn: {track.name} ({track.rank.value})")
         messages.append(f"   {track.progress_display}")
 
@@ -241,18 +277,35 @@ def handle_progress_effects(move_id, result, state, gm):
 
     if move_id in gm.PROGRESS_ROLL_MOVES:
         track_type = gm.PROGRESS_ROLL_MOVES[move_id]
-        track = state.get_track(track_type)
-        if track:
+        best = state.find_best_track(track_type)
+        if best:
+            track_key, track = best
             messages.append(
                 f"🎯 Progress roll: {track.progress_score} vs "
                 f"{result.rolls[1].value},{result.rolls[2].value} → {outcome}"
             )
             if is_strong:
-                state.remove_track(track_type)
+                state.remove_track(track_key)
                 messages.append(f"✅ {track.name} resolved! Track cleared.")
+                # Award XP for completed vows
+                if track_type == "vow":
+                    xp = XP_PER_RANK.get(track.rank, 0)
+                    state.character.xp_earned += xp
+                    messages.append(
+                        f"🌟 Earned {xp} XP for completing a {track.rank.value} vow "
+                        f"(total: {state.character.xp_earned} XP)"
+                    )
             elif outcome == "Partial Success":
                 messages.append(f"⚠️  {track.name}: resolved with a cost.")
-                state.remove_track(track_type)
+                state.remove_track(track_key)
+                # Award XP for completed vows (weak hit still completes)
+                if track_type == "vow":
+                    xp = XP_PER_RANK.get(track.rank, 0)
+                    state.character.xp_earned += xp
+                    messages.append(
+                        f"🌟 Earned {xp} XP for completing a {track.rank.value} vow "
+                        f"(total: {state.character.xp_earned} XP)"
+                    )
             else:
                 messages.append(
                     f"❌ {track.name}: not yet resolved. {track.progress_display}"
@@ -271,7 +324,22 @@ def run_game():
 
     # 1. Setup Architecture
     hero = IronswornCharacter(
-        name="Kara", stats={"edge": 3, "heart": 2, "iron": 1, "shadow": 2, "wits": 1}
+        name="Kara",
+        stats={"edge": 3, "heart": 2, "iron": 1, "shadow": 2, "wits": 1},
+        assets=[
+            Asset(
+                name="Slayer",
+                category="Combat Talent",
+                abilities=["When you Strike or Clash, you may add +1."],
+                move_bonuses={"strike": 1, "clash": 1},
+            ),
+            Asset(
+                name="Shadow-Walk",
+                category="Path",
+                abilities=["When you Face Danger or Secure an Advantage by sneaking or hiding, add +1."],
+                move_bonuses={"face_danger": 1, "secure_an_advantage": 1},
+            ),
+        ],
     )
     state = IronswornGameState(hero)
 
@@ -282,10 +350,15 @@ def run_game():
         rulebook=rulebook,
         mechanics=mechanics,
     )
+    logger = JSONLInteractionLogger(
+        filepath="game_log.jsonl",
+        session_id=SESSION_ID,
+    )
 
     print(f"✅ Hero Loaded: {hero.name} (Edge: {hero.stats['edge']})")
     print(f"📊 Langfuse session: {SESSION_ID[:8]}...")
-    print("✅ System Ready. Type 'quit' to exit.\n")
+    print(f"📝 Logging turns to: {logger.filepath}")
+    print("✅ System Ready. Type 'help' for commands, 'quit' to exit.\n")
 
     # All traced calls within this block inherit session_id and user_id
     with propagate_attributes(
@@ -302,22 +375,89 @@ def run_game():
             print("\n📝 (No opening scene—check API key or use a move to start.)\n")
 
         # 2. Main Loop
+        last_snapshot = None  # Single-depth undo: snapshot taken before each dice roll
+
         while True:
             user_input = input(f"\n[{hero.name}] > ")
             if user_input.lower() in ["quit", "exit"]:
                 break
+
+            # Help command
+            if user_input.lower() in ["help", "?"]:
+                print("\n   Available commands:")
+                print("   status / tracks   — Show character stats, conditions, and progress tracks")
+                print("   undo              — Revert the last dice roll and its effects")
+                print("   oracle            — List available oracle tables")
+                print("   oracle <table>    — Roll on an oracle table (e.g. 'oracle action')")
+                print("   rules <keyword>   — Search moves by keyword (e.g. 'rules danger')")
+                print("   help / ?          — Show this help message")
+                print("   quit / exit       — End the session")
+                print("\n   Anything else is sent to the GM as a player action or dialogue.")
+                continue
+
+            # Undo last move
+            if user_input.lower() == "undo":
+                if last_snapshot:
+                    state.load_snapshot(last_snapshot)
+                    last_snapshot = None
+                    print("   ⏪ Undid last move. State restored.")
+                else:
+                    print("   ⚠️  Nothing to undo.")
+                continue
 
             # Show active tracks on request
             if user_input.lower() in ["status", "tracks"]:
                 print(f"\n   ❤️  Health: {state.get_stat('health')}/5")
                 print(f"   🧠 Spirit: {state.get_stat('spirit')}/5")
                 print(f"   🎒 Supply: {state.get_stat('supply')}/5")
-                print(f"   ⚡ Momentum: {state.get_stat('momentum')}")
+                mom_max = state.effective_momentum_max
+                print(f"   ⚡ Momentum: {state.get_stat('momentum')} (max: {mom_max})")
                 print(f"   🤝 Bonds: {state.character.bonds // 4}/10")
+                print(f"   🌟 XP: {state.character.xp_earned} earned / {state.character.xp_spent} spent")
+                if state.character.debilities:
+                    conditions = ", ".join(c.value for c in state.character.debilities)
+                    print(f"   🩹 Conditions: {conditions} (momentum max: {mom_max})")
+                if state.character.assets:
+                    asset_names = ", ".join(a.name for a in state.character.assets)
+                    print(f"   🛡️  Assets: {asset_names}")
                 for ttype, track in state.progress_tracks.items():
                     print(f"   📌 {track.name}: {track.progress_display}")
                 if not state.progress_tracks:
                     print("   (No active progress tracks)")
+                continue
+
+            # Oracle table roll
+            if user_input.lower().startswith("oracle"):
+                parts = user_input.split(maxsplit=1)
+                if len(parts) < 2:
+                    # List available tables
+                    tables = sorted(rulebook.oracles_index.keys()) if rulebook.oracles_index else []
+                    if tables:
+                        print(f"   🎲 Available oracle tables: {', '.join(tables)}")
+                        print("   Usage: oracle <table_name>")
+                    else:
+                        print("   ⚠️  No oracle tables loaded (check ironsworn.json).")
+                else:
+                    table_name = parts[1].strip()
+                    table = rulebook.get_oracle_table(table_name)
+                    roll = random.choice(table)
+                    print(f"   🎲 Oracle ({table_name}): {roll}")
+                continue
+
+            # Rules search
+            if user_input.lower().startswith("rules"):
+                parts = user_input.split(maxsplit=1)
+                if len(parts) < 2 or not parts[1].strip():
+                    print("   Usage: rules <keyword>  (e.g. 'rules danger')")
+                else:
+                    query = parts[1].strip()
+                    matches = rulebook.search_rules(query)
+                    if not matches:
+                        print(f"   No moves matching '{query}'.")
+                    else:
+                        for m in matches:
+                            text = rulebook.get_move_text(m)
+                            print(f"   📖 {m}: {text[:120]}...")
                 continue
 
             # A. Classify intent + handle narrative or build proposal
@@ -331,6 +471,7 @@ def run_game():
                     state.chat_history.append({"role": "assistant", "content": reply})
                 else:
                     print("🗣️  GM: (No response—check API key.)")
+                logger.log_narrative(user_input, reply)
                 continue
 
             # B. Show proposal and get confirmation (now includes odds)
@@ -341,11 +482,12 @@ def run_game():
             # For progress rolls, show the progress score instead of stat
             if move_id in gm.PROGRESS_ROLL_MOVES:
                 track_type = gm.PROGRESS_ROLL_MOVES[move_id]
-                track = state.get_track(track_type)
-                if track:
+                best = state.find_best_track(track_type)
+                if best:
+                    _, track = best
                     print(
                         f"   🎯 Progress Roll: {track.progress_score} vs 2d10 "
-                        f"({track.progress_display})"
+                        f"({track.name}: {track.progress_display})"
                     )
                 else:
                     print("   ⚠️  No active track for this move!")
@@ -354,20 +496,25 @@ def run_game():
                     f"   🎲 Proposal: Roll +{proposal.stat_to_roll.upper()} ({proposal.base_value})"
                 )
                 print(f"   📊 Risk: {proposal.risk_level}")
+                print(f"   💬 {proposal.reasoning}")
 
             confirm = input("      Proceed? [Y/n] > ")
             if confirm.lower() == "n":
                 print("Action cancelled.")
                 continue
 
-            # C. Execute + Narrate
-            result, story = resolve_move(gm, proposal, state, mechanics)
+            # C. Snapshot state before dice roll (for undo), then Execute + Narrate
+            last_snapshot = state.create_snapshot()
+            result, story = resolve_move(gm, proposal, state, mechanics, rulebook)
 
             # D. Apply resource updates to character state
             changes = apply_resource_updates(state, result)
 
             # E. Handle progress effects (track creation, marking, resolution)
             progress_msgs = handle_progress_effects(move_id, result, state, gm)
+
+            # E2. Check for new conditions (debilities) after resource changes
+            condition_msgs = state.check_and_apply_conditions()
 
             # F. Output
             print(f"\n📝 {story}")
@@ -379,10 +526,13 @@ def run_game():
                 print(f"   📈 {' | '.join(changes)}")
             for msg in progress_msgs:
                 print(f"   {msg}")
+            for msg in condition_msgs:
+                print(f"   {msg}")
 
             # Update log and record GM response
             state.log_history.append(f"Action: {user_input} -> {result.outcome.value}")
             state.chat_history.append({"role": "assistant", "content": story})
+            logger.log_turn(user_input, proposal, result, story)
 
     # Flush all pending Langfuse traces before exiting
     get_client().flush()

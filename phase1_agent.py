@@ -1,5 +1,4 @@
 import os
-import json
 from typing import List, Optional, Dict
 from langfuse.openai import OpenAI
 from langfuse import observe
@@ -12,7 +11,6 @@ from core_architecture import (
     IGameState,
     ActionProposal,
     ResolutionResult,
-    OutcomeType,
 )
 
 # Max conversation turns to include in API context (avoid token overflow)
@@ -49,7 +47,7 @@ class IronswornGMAgent(IGameMaster):
             "enter_the_fray": ["heart", "shadow", "wits"],
             "strike": ["iron", "edge"],
             "clash": ["iron", "edge"],
-            "turn_the_tide": [],  # Special move
+            "turn_the_tide": [],  # Deferred: special move, requires programmatic trigger
             "end_the_fight": [],  # Progress roll
             "battle": ["edge", "heart", "iron", "shadow", "wits"],
             # Journey moves
@@ -59,9 +57,9 @@ class IronswornGMAgent(IGameMaster):
             "forge_a_bond": ["heart"],
             # Quest moves
             "swear_an_iron_vow": ["heart"],
-            "reach_a_milestone": [],  # Auto — no roll
+            "reach_a_milestone": [],  # Deferred: auto-triggered by GM, not LLM-classified
             "fulfill_your_vow": [],  # Progress roll
-            "forsake_your_vow": [],  # Auto — no roll
+            "forsake_your_vow": [],  # Deferred: auto-triggered by GM, not LLM-classified
         }
 
         # Moves that mark progress on a track type when they hit
@@ -189,9 +187,11 @@ class IronswornGMAgent(IGameMaster):
             best_val = 0
             best_stat = "flat"
 
-        # Check for assets (Simple "Expert" check)
+        # Check for asset bonuses matching this move
         adds = 0
-        # Example: If using a bow and have "Archer", add +1 (Placeholder for logic)
+        for asset in state.get_active_assets():
+            bonus = asset.get("move_bonuses", {}).get(move_id, 0)
+            adds += bonus
 
         # Track the current move for narration context
         self._current_narration_move_id = move_id
@@ -315,13 +315,31 @@ class IronswornGMAgent(IGameMaster):
                 "but they are STILL a threat."
             )
 
+        # Build move text context from rulebook (set during propose_action)
+        move_text_context = ""
+        if self._current_move_text:
+            move_text_context = (
+                f"MOVE DESCRIPTION (from the Ironsworn rulebook):\n"
+                f"{self._current_move_text}\n\n"
+            )
+
+        # Build narrative context from cues (populated by mechanics + game state)
+        narrative_context = ""
+        if resolution.narrative_cues:
+            cues_text = "\n".join(f"- {cue}" for cue in resolution.narrative_cues)
+            narrative_context = (
+                f"NARRATIVE CONTEXT (weave these into your narration):\n{cues_text}\n\n"
+            )
+
         system_prompt = (
             "You are a gritty, low-fantasy storyteller for Ironsworn.\n\n"
             f"MOVE: {current_move}\n"
             f"{combat_rule}\n\n"
+            f"{move_text_context}"
             f"THE DICE HAVE SPOKEN — the result is: **{outcome_desc}**. {match_desc}\n"
             f"Dice: Action({resolution.rolls[0].value}) vs Challenge({resolution.rolls[1].value}, {resolution.rolls[2].value})\n\n"
             f"{outcome_guidance}\n\n"
+            f"{narrative_context}"
             "If it's a Match, something dramatic and unexpected happens (Opportunity on hit, Twist on miss).\n\n"
             "WRITING RULES:\n"
             "- 2–4 sentences MAX. Short and punchy, not a wall of text.\n"

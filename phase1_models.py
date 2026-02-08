@@ -1,6 +1,6 @@
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Optional, Tuple
 from core_architecture import IGameState, GameSnapshot
-from ironsworn_models import IronswornCharacter, ProgressTrack
+from ironsworn_models import IronswornCharacter, ProgressTrack, Condition
 
 
 class IronswornGameState(IGameState):
@@ -14,22 +14,98 @@ class IronswornGameState(IGameState):
         self.log_history: List[str] = []
         # OpenAI-format messages for API context: [{"role": "user"|"assistant", "content": str}, ...]
         self.chat_history: List[Dict[str, str]] = []
-        # Active progress tracks keyed by type ("combat", "journey")
+        # Active progress tracks keyed by type ("combat", "journey") or
+        # unique key for multi-instance types ("vow:1", "vow:2", etc.)
         self.progress_tracks: Dict[str, ProgressTrack] = {}
+        # Counter for generating unique vow keys
+        self._next_vow_id: int = 0
 
     # --- Progress track management ---
 
-    def get_track(self, track_type: str) -> Optional[ProgressTrack]:
-        """Get the active track of a given type (combat, journey, etc.)."""
-        return self.progress_tracks.get(track_type)
+    def get_track(self, key: str) -> Optional[ProgressTrack]:
+        """Get a track by its dict key (e.g. 'combat', 'vow:1')."""
+        return self.progress_tracks.get(key)
 
-    def set_track(self, track_type: str, track: ProgressTrack) -> None:
-        """Set or replace the active track of a given type."""
-        self.progress_tracks[track_type] = track
+    def set_track(self, key: str, track: ProgressTrack) -> None:
+        """Set or replace a track by its dict key."""
+        self.progress_tracks[key] = track
 
-    def remove_track(self, track_type: str) -> Optional[ProgressTrack]:
-        """Remove and return the active track of a given type."""
-        return self.progress_tracks.pop(track_type, None)
+    def remove_track(self, key: str) -> Optional[ProgressTrack]:
+        """Remove and return a track by its dict key."""
+        return self.progress_tracks.pop(key, None)
+
+    def find_best_track(self, track_type: str) -> Optional[Tuple[str, ProgressTrack]]:
+        """
+        Find the track of a given track_type with the highest progress score.
+        Returns (key, track) or None if no tracks of that type exist.
+        For single-instance types (combat, journey) this returns the one track.
+        For multi-instance types (vow) this returns the best candidate.
+        """
+        candidates = {
+            k: v for k, v in self.progress_tracks.items()
+            if v.track_type == track_type
+        }
+        if not candidates:
+            return None
+        best_key = max(candidates, key=lambda k: candidates[k].progress_score)
+        return best_key, candidates[best_key]
+
+    def find_tracks_by_type(self, track_type: str) -> Dict[str, ProgressTrack]:
+        """Returns all active tracks matching the given track_type."""
+        return {
+            k: v for k, v in self.progress_tracks.items()
+            if v.track_type == track_type
+        }
+
+    def create_vow_key(self) -> str:
+        """Generate a unique dict key for a new vow track."""
+        self._next_vow_id += 1
+        return f"vow:{self._next_vow_id}"
+
+    @property
+    def effective_momentum_max(self) -> int:
+        """Momentum max is reduced by 1 for each active debility."""
+        return max(0, 10 - len(self.character.debilities))
+
+    def check_and_apply_conditions(self) -> List[str]:
+        """
+        Check resources at 0 and apply appropriate conditions.
+        Returns human-readable messages for newly added conditions.
+        """
+        messages: List[str] = []
+        debils = self.character.debilities
+
+        # Health == 0: Wounded, or escalate to Maimed
+        if self.character.health.current == 0:
+            if Condition.WOUNDED not in debils and Condition.MAIMED not in debils:
+                debils.add(Condition.WOUNDED)
+                messages.append("💀 Gained condition: Wounded")
+            elif Condition.WOUNDED in debils and Condition.MAIMED not in debils:
+                debils.add(Condition.MAIMED)
+                messages.append("💀 Condition escalated: Maimed")
+
+        # Spirit == 0: Shaken, or escalate to Corrupted
+        if self.character.spirit.current == 0:
+            if Condition.SHAKEN not in debils and Condition.CORRUPTED not in debils:
+                debils.add(Condition.SHAKEN)
+                messages.append("💀 Gained condition: Shaken")
+            elif Condition.SHAKEN in debils and Condition.CORRUPTED not in debils:
+                debils.add(Condition.CORRUPTED)
+                messages.append("💀 Condition escalated: Corrupted")
+
+        # Supply == 0: Unprepared
+        if self.character.supply.current == 0:
+            if Condition.UNPREPARED not in debils:
+                debils.add(Condition.UNPREPARED)
+                messages.append("💀 Gained condition: Unprepared")
+
+        # Clamp momentum if it now exceeds the reduced max
+        mom_max = self.effective_momentum_max
+        if self.character.momentum.current > mom_max:
+            self.character.momentum.current = mom_max
+            messages.append(f"   ⚡ Momentum clamped to new max: {mom_max}")
+
+        return messages
 
     def get_stat(self, key: str) -> int:
         """
@@ -68,9 +144,8 @@ class IronswornGameState(IGameState):
         if key == "momentum":
             # Pydantic validation handles the bounds logic (max +10, min -6)
             new_val = self.character.momentum.current + delta
-            # Clamp manually just to be safe before setting, or let Pydantic raise error
-            # For Phase 1 PoC, we clamp to avoid crashes during gameplay
-            new_val = max(-6, min(10, new_val))
+            # Clamp to effective max (reduced by debilities) and floor of -6
+            new_val = max(-6, min(self.effective_momentum_max, new_val))
             self.character.momentum.current = new_val
             return new_val
 
@@ -79,6 +154,13 @@ class IronswornGameState(IGameState):
             new_val = self.character.health.current + delta
             new_val = max(0, min(5, new_val))
             self.character.health.current = new_val
+            return new_val
+
+        # Handle Spirit
+        if key == "spirit":
+            new_val = self.character.spirit.current + delta
+            new_val = max(0, min(5, new_val))
+            self.character.spirit.current = new_val
             return new_val
 
         # Handle Supply
@@ -103,6 +185,7 @@ class IronswornGameState(IGameState):
     def create_snapshot(self) -> GameSnapshot:
         """
         Saves the current state for Undo functionality.
+        Captures character, histories, progress tracks, and vow counter.
         """
         import datetime
 
@@ -111,6 +194,12 @@ class IronswornGameState(IGameState):
             character_data=self.character.model_dump(),
             log_history=self.log_history.copy(),
             chat_history=[m.copy() for m in self.chat_history],
+            extra_data={
+                "progress_tracks": {
+                    k: v.model_dump() for k, v in self.progress_tracks.items()
+                },
+                "next_vow_id": self._next_vow_id,
+            },
         )
 
     def load_snapshot(self, snapshot: GameSnapshot) -> None:
@@ -121,3 +210,11 @@ class IronswornGameState(IGameState):
         self.character = IronswornCharacter.model_validate(snapshot.character_data)
         self.log_history = snapshot.log_history.copy()
         self.chat_history = list(getattr(snapshot, "chat_history", []) or [])
+
+        # Restore progress tracks and vow counter from extra_data
+        extra = getattr(snapshot, "extra_data", None) or {}
+        tracks_raw = extra.get("progress_tracks", {})
+        self.progress_tracks = {
+            k: ProgressTrack.model_validate(v) for k, v in tracks_raw.items()
+        }
+        self._next_vow_id = extra.get("next_vow_id", 0)

@@ -73,6 +73,7 @@ class GameSnapshot:
     character_data: Dict[str, Any]
     log_history: List[str]
     chat_history: List[Dict[str, str]] = field(default_factory=list)
+    extra_data: Dict[str, Any] = field(default_factory=dict)  # progress_tracks, counters, etc.
 
 
 # ==========================================
@@ -236,4 +237,8 @@ class IInteractionLogger(ABC):
         result: ResolutionResult,
         narrative: str,
     ):
+        pass
+
+    @abstractmethod
+    def log_narrative(self, input_text: str, response: Optional[str]) -> None:
         pass
