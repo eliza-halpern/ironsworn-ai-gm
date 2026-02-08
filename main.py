@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 from langfuse import observe, propagate_attributes, get_client
 
 # Import Phase 1 Modules
-from ironsworn_models import IronswornCharacter
+from ironsworn_models import IronswornCharacter, ProgressTrack, Rank
 from phase1_models import IronswornGameState
 from phase1_mechanics import IronswornMechanics
 from phase1_rulebook import IronswornRulebook
@@ -15,6 +15,10 @@ load_dotenv()
 
 # Unique session ID — groups all traces for one game session in Langfuse
 SESSION_ID = str(uuid.uuid4())
+
+# Default rank for auto-created tracks (Phase 1 simplification)
+DEFAULT_FOE_RANK = Rank.DANGEROUS
+DEFAULT_JOURNEY_RANK = Rank.DANGEROUS
 
 
 # ──────────────────────────────────────────────
@@ -38,7 +42,6 @@ def process_turn(gm, user_input, state, rulebook, hero):
     move_id = gm.perceive_intent(user_input, rulebook, state.chat_history)
 
     # Record user message NOW so all subsequent calls see it
-    # (matches original ordering — perceive_intent builds its own message list)
     state.chat_history.append({"role": "user", "content": user_input})
 
     if move_id == "narrative_only":
@@ -56,9 +59,20 @@ def process_turn(gm, user_input, state, rulebook, hero):
 def resolve_move(gm, proposal, state, mechanics):
     """
     Top-level trace for dice execution + narration.
-    Split from process_turn because the player confirms between them.
+    Handles both action rolls and progress rolls.
     """
-    result = gm.execute_turn(proposal, mechanics)
+    # Check if this move uses a progress roll instead of an action roll
+    if proposal.move_id in gm.PROGRESS_ROLL_MOVES:
+        track_type = gm.PROGRESS_ROLL_MOVES[proposal.move_id]
+        track = state.get_track(track_type)
+        if track:
+            result = mechanics.resolve_progress_roll(track.progress_score)
+        else:
+            # No active track — fall back to action roll with 0 progress
+            result = mechanics.resolve_progress_roll(0)
+    else:
+        result = gm.execute_turn(proposal, mechanics)
+
     story = gm.narrate_outcome(result, state.log_history, state.chat_history)
     return result, story
 
@@ -74,6 +88,107 @@ def apply_resource_updates(state, result):
         direction = "+" if delta > 0 else ""
         changes.append(f"{resource.title()} {direction}{delta} → {new_val}")
     return changes
+
+
+def handle_progress_effects(move_id, result, state, gm):
+    """
+    Post-resolution: create tracks, mark progress, clean up finished tracks.
+    Returns a list of human-readable progress messages.
+    """
+    messages = []
+    outcome = result.outcome.value
+
+    is_hit = outcome in ("Success", "Critical Success", "Partial Success")
+    is_strong = outcome in ("Success", "Critical Success")
+
+    # --- Track creation moves ---
+
+    if move_id == "enter_the_fray":
+        # Create a combat track if one doesn't exist
+        if not state.get_track("combat"):
+            track = ProgressTrack(
+                name="Foe", rank=DEFAULT_FOE_RANK, track_type="combat"
+            )
+            state.set_track("combat", track)
+            messages.append(f"⚔️  Combat started: {track.name} ({track.rank.value})")
+        if is_strong:
+            result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 2
+        messages.append(f"   {state.get_track('combat').progress_display}")
+
+    elif move_id == "undertake_a_journey":
+        # Create a journey track if one doesn't exist
+        if not state.get_track("journey"):
+            track = ProgressTrack(
+                name="Journey", rank=DEFAULT_JOURNEY_RANK, track_type="journey"
+            )
+            state.set_track("journey", track)
+            messages.append(f"🗺️  Journey started: {track.name} ({track.rank.value})")
+
+    elif move_id == "swear_an_iron_vow":
+        # Create a vow track
+        track = ProgressTrack(
+            name="Iron Vow", rank=Rank.DANGEROUS, track_type="vow"
+        )
+        state.set_track("vow", track)
+        messages.append(f"🔥 Vow sworn: {track.name} ({track.rank.value})")
+        messages.append(f"   {track.progress_display}")
+
+    # --- Progress marking moves ---
+
+    if move_id in gm.PROGRESS_ON_HIT and is_hit:
+        track_type = gm.PROGRESS_ON_HIT[move_id]
+        track = state.get_track(track_type)
+        if track:
+            ticks_added = track.mark_progress()
+            boxes_added = ticks_added // 4
+            messages.append(
+                f"📌 Marked {boxes_added} progress on {track.name}: "
+                f"{track.progress_display}"
+            )
+        else:
+            # Auto-create combat track on first Strike/Clash if none exists
+            if track_type == "combat":
+                track = ProgressTrack(
+                    name="Foe", rank=DEFAULT_FOE_RANK, track_type="combat"
+                )
+                state.set_track("combat", track)
+                messages.append(f"⚔️  Combat started: {track.name} ({track.rank.value})")
+                ticks_added = track.mark_progress()
+                boxes_added = ticks_added // 4
+                messages.append(
+                    f"📌 Marked {boxes_added} progress: {track.progress_display}"
+                )
+
+    # --- Bond progress ---
+
+    if move_id == "forge_a_bond" and is_strong:
+        old_bonds = state.character.bonds
+        state.character.bonds = min(40, old_bonds + 4)  # 1 box = 4 ticks
+        boxes = state.character.bonds // 4
+        messages.append(f"🤝 Bond forged! Bonds: {boxes}/10")
+
+    # --- Progress roll resolution (end combat/journey/vow) ---
+
+    if move_id in gm.PROGRESS_ROLL_MOVES:
+        track_type = gm.PROGRESS_ROLL_MOVES[move_id]
+        track = state.get_track(track_type)
+        if track:
+            messages.append(
+                f"🎯 Progress roll: {track.progress_score} vs "
+                f"{result.rolls[1].value},{result.rolls[2].value} → {outcome}"
+            )
+            if is_strong:
+                state.remove_track(track_type)
+                messages.append(f"✅ {track.name} resolved! Track cleared.")
+            elif outcome == "Partial Success":
+                messages.append(f"⚠️  {track.name}: resolved with a cost.")
+                state.remove_track(track_type)
+            else:
+                messages.append(
+                    f"❌ {track.name}: not yet resolved. {track.progress_display}"
+                )
+
+    return messages
 
 
 # ──────────────────────────────────────────────
@@ -122,6 +237,19 @@ def run_game():
             if user_input.lower() in ["quit", "exit"]:
                 break
 
+            # Show active tracks on request
+            if user_input.lower() in ["status", "tracks"]:
+                print(f"\n   ❤️  Health: {state.get_stat('health')}/5")
+                print(f"   🧠 Spirit: {state.get_stat('spirit')}/5")
+                print(f"   🎒 Supply: {state.get_stat('supply')}/5")
+                print(f"   ⚡ Momentum: {state.get_stat('momentum')}")
+                print(f"   🤝 Bonds: {state.character.bonds // 4}/10")
+                for ttype, track in state.progress_tracks.items():
+                    print(f"   📌 {track.name}: {track.progress_display}")
+                if not state.progress_tracks:
+                    print("   (No active progress tracks)")
+                continue
+
             # A. Classify intent + handle narrative or build proposal
             print("   🔍 GM is thinking...", end="\r")
             turn = process_turn(gm, user_input, state, rulebook, hero)
@@ -139,10 +267,23 @@ def run_game():
             move_id = turn["move_id"]
             proposal: ActionProposal = turn["proposal"]
             print(f"   💡 Identified Move: {move_id}")
-            print(
-                f"   🎲 Proposal: Roll +{proposal.stat_to_roll.upper()} ({proposal.base_value})"
-            )
-            print(f"   📊 Risk: {proposal.risk_level}")
+
+            # For progress rolls, show the progress score instead of stat
+            if move_id in gm.PROGRESS_ROLL_MOVES:
+                track_type = gm.PROGRESS_ROLL_MOVES[move_id]
+                track = state.get_track(track_type)
+                if track:
+                    print(
+                        f"   🎯 Progress Roll: {track.progress_score} vs 2d10 "
+                        f"({track.progress_display})"
+                    )
+                else:
+                    print("   ⚠️  No active track for this move!")
+            else:
+                print(
+                    f"   🎲 Proposal: Roll +{proposal.stat_to_roll.upper()} ({proposal.base_value})"
+                )
+                print(f"   📊 Risk: {proposal.risk_level}")
 
             confirm = input("      Proceed? [Y/n] > ")
             if confirm.lower() == "n":
@@ -155,7 +296,10 @@ def run_game():
             # D. Apply resource updates to character state
             changes = apply_resource_updates(state, result)
 
-            # E. Output
+            # E. Handle progress effects (track creation, marking, resolution)
+            progress_msgs = handle_progress_effects(move_id, result, state, gm)
+
+            # F. Output
             print(f"\n📝 {story}")
             print(
                 f"   (Mech: {result.outcome.value} | Score {result.score} vs "
@@ -163,6 +307,8 @@ def run_game():
             )
             if changes:
                 print(f"   📈 {' | '.join(changes)}")
+            for msg in progress_msgs:
+                print(f"   {msg}")
 
             # Update log and record GM response
             state.log_history.append(f"Action: {user_input} -> {result.outcome.value}")

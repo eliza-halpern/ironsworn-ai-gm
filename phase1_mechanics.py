@@ -85,6 +85,48 @@ class IronswornMechanics(IMechanics):
             raw_formula=f"d6({action_die}) + {proposal.stat_to_roll}({proposal.base_value}) + adds({proposal.adds}) vs {challenge1}, {challenge2}",
         )
 
+    def resolve_progress_roll(
+        self, progress_score: int, manual_dice: Optional[List[int]] = None
+    ) -> ResolutionResult:
+        """
+        Progress roll: progress score vs 2d10 (no action die, no stat).
+        Used for End the Fight, Reach Your Destination, Fulfill Your Vow.
+        """
+        if manual_dice:
+            challenge1 = manual_dice[0]
+            challenge2 = manual_dice[1]
+        else:
+            challenge1 = random.randint(1, 10)
+            challenge2 = random.randint(1, 10)
+
+        successes = 0
+        if progress_score > challenge1:
+            successes += 1
+        if progress_score > challenge2:
+            successes += 1
+
+        if successes == 2:
+            outcome = OutcomeType.SUCCESS
+        elif successes == 1:
+            outcome = OutcomeType.PARTIAL
+        else:
+            outcome = OutcomeType.FAILURE
+
+        match_trigger = challenge1 == challenge2
+
+        return ResolutionResult(
+            outcome=outcome,
+            score=progress_score,
+            rolls=[
+                DieRoll("progress", progress_score, "Progress Score"),
+                DieRoll("d10", challenge1, "Challenge Die 1"),
+                DieRoll("d10", challenge2, "Challenge Die 2"),
+            ],
+            match_trigger=match_trigger,
+            resource_updates={},
+            raw_formula=f"progress({progress_score}) vs {challenge1}, {challenge2}",
+        )
+
     def calculate_odds(self, stat_val: int, adds: int) -> Dict[str, float]:
         """
         Estimates outcome probabilities via Monte Carlo simulation.

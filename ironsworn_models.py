@@ -56,6 +56,48 @@ class Asset(BaseModel):
     health: Optional[int] = None  # For Companions (0-4 or 0-5)
 
 
+class ProgressTrack(BaseModel):
+    """
+    Generic progress track used for combat foes, journeys, and other challenges.
+    Ironsworn uses 10 boxes (40 ticks). The amount marked per success depends on rank:
+      Troublesome: 3 boxes (12 ticks)
+      Dangerous:   2 boxes (8 ticks)
+      Formidable:  1 box   (4 ticks)
+      Extreme:     2 ticks
+      Epic:        1 tick
+    """
+
+    name: str               # "Bandit Leader", "Journey to Highcrag"
+    rank: Rank
+    ticks: int = Field(default=0, ge=0, le=40)
+    track_type: str = "generic"  # "combat", "journey", "vow", "other"
+
+    @property
+    def progress_score(self) -> int:
+        """Progress score (0-10) for progress rolls. Each full box = 1."""
+        return self.ticks // 4
+
+    @property
+    def progress_display(self) -> str:
+        boxes = self.ticks // 4
+        partial = self.ticks % 4
+        bar = "■" * boxes + ("◧" if partial else "") + "□" * (10 - boxes - (1 if partial else 0))
+        return f"[{bar}] {boxes}/10 ({self.rank.value})"
+
+    def mark_progress(self) -> int:
+        """Mark progress based on rank. Returns ticks added."""
+        ticks_per_rank = {
+            Rank.TROUBLESOME: 12,   # 3 boxes
+            Rank.DANGEROUS: 8,      # 2 boxes
+            Rank.FORMIDABLE: 4,     # 1 box
+            Rank.EXTREME: 2,        # half a box
+            Rank.EPIC: 1,           # quarter box
+        }
+        added = ticks_per_rank.get(self.rank, 4)
+        self.ticks = min(40, self.ticks + added)
+        return added
+
+
 class Vow(BaseModel):
     name: str
     rank: Rank

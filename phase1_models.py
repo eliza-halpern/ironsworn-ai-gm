@@ -1,6 +1,6 @@
 from typing import List, Dict, Any, Optional
 from core_architecture import IGameState, GameSnapshot
-from ironsworn_models import IronswornCharacter
+from ironsworn_models import IronswornCharacter, ProgressTrack
 
 
 class IronswornGameState(IGameState):
@@ -14,6 +14,22 @@ class IronswornGameState(IGameState):
         self.log_history: List[str] = []
         # OpenAI-format messages for API context: [{"role": "user"|"assistant", "content": str}, ...]
         self.chat_history: List[Dict[str, str]] = []
+        # Active progress tracks keyed by type ("combat", "journey")
+        self.progress_tracks: Dict[str, ProgressTrack] = {}
+
+    # --- Progress track management ---
+
+    def get_track(self, track_type: str) -> Optional[ProgressTrack]:
+        """Get the active track of a given type (combat, journey, etc.)."""
+        return self.progress_tracks.get(track_type)
+
+    def set_track(self, track_type: str, track: ProgressTrack) -> None:
+        """Set or replace the active track of a given type."""
+        self.progress_tracks[track_type] = track
+
+    def remove_track(self, track_type: str) -> Optional[ProgressTrack]:
+        """Remove and return the active track of a given type."""
+        return self.progress_tracks.pop(track_type, None)
 
     def get_stat(self, key: str) -> int:
         """

@@ -35,6 +35,7 @@ class IronswornGMAgent(IGameMaster):
         # In Phase 2, the AI will figure this out by reading the PDF.
         # In Phase 1, we force it to be correct so we can test the mechanics.
         self.move_mappings = {
+            # Adventure moves
             "face_danger": ["edge", "heart", "iron", "shadow", "wits"],
             "secure_an_advantage": ["edge", "heart", "iron", "shadow", "wits"],
             "gather_information": ["wits"],
@@ -43,10 +44,39 @@ class IronswornGMAgent(IGameMaster):
             "make_camp": ["supply"],  # Special case: rolls +supply
             "compel": ["heart", "iron", "shadow"],
             "sojourn": ["heart"],
+            # Combat moves
+            "enter_the_fray": ["heart", "shadow", "wits"],
             "strike": ["iron", "edge"],
             "clash": ["iron", "edge"],
             "turn_the_tide": [],  # Special move
+            "end_the_fight": [],  # Progress roll
+            "battle": ["edge", "heart", "iron", "shadow", "wits"],
+            # Journey moves
+            "undertake_a_journey": ["wits"],
+            "reach_your_destination": [],  # Progress roll
+            # Relationship moves
+            "forge_a_bond": ["heart"],
+            # Quest moves
             "swear_an_iron_vow": ["heart"],
+            "reach_a_milestone": [],  # Auto — no roll
+            "fulfill_your_vow": [],  # Progress roll
+            "forsake_your_vow": [],  # Auto — no roll
+        }
+
+        # Moves that mark progress on a track type when they hit
+        self.PROGRESS_ON_HIT = {
+            # move_id: track_type (marks progress on strong/weak hit)
+            "strike": "combat",
+            "clash": "combat",
+            "undertake_a_journey": "journey",
+        }
+
+        # Moves resolved with a progress roll (not action roll)
+        self.PROGRESS_ROLL_MOVES = {
+            # move_id: track_type
+            "end_the_fight": "combat",
+            "reach_your_destination": "journey",
+            "fulfill_your_vow": "vow",
         }
 
     def _recent_chat(
@@ -81,14 +111,21 @@ class IronswornGMAgent(IGameMaster):
             "  face_danger — risky action under threat or time pressure\n"
             "  secure_an_advantage — preparing or positioning before a challenge\n"
             "  gather_information — investigating something hidden, guarded, or dangerous to learn\n"
-            "  strike — attacking an unaware or vulnerable foe\n"
-            "  clash — fighting an opponent who fights back\n"
+            "  enter_the_fray — initiating combat or engaging a new foe\n"
+            "  strike — attacking when you have initiative (foe is vulnerable/unaware)\n"
+            "  clash — fighting back when your foe has initiative\n"
+            "  end_the_fight — attempting to decisively end a combat encounter\n"
+            "  battle — resolving an entire fight in a single roll (when details don't matter)\n"
             "  compel — persuading/threatening someone who resists or is hostile\n"
             "  sojourn — resting in a community to recover\n"
             "  heal — treating serious wounds\n"
             "  resupply — scrounging for scarce provisions\n"
             "  make_camp — resting in the wild\n"
-            "  swear_an_iron_vow — making a sacred oath\n\n"
+            "  undertake_a_journey — traveling through dangerous or unknown territory\n"
+            "  reach_your_destination — arriving at the end of a journey (only when progress is high)\n"
+            "  forge_a_bond — deepening a relationship with a person or community\n"
+            "  swear_an_iron_vow — making a sacred oath\n"
+            "  fulfill_your_vow — completing a sworn vow (only when progress is high)\n\n"
             "When in doubt, prefer 'narrative_only'. Let the fiction breathe.\n"
             "Output ONLY the move_id string (e.g., 'face_danger') or 'narrative_only'. No punctuation."
         )
