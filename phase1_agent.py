@@ -30,6 +30,7 @@ class IronswornGMAgent(IGameMaster):
         # Set in propose_action, consumed in narrate_outcome.
         self._current_move_text = ""
         self._current_move_outcomes = {}
+        self._current_narration_move_id = "unknown"
 
         # HARDCODED KNOWLEDGE (The "Control Group" constraints)
         # In Phase 2, the AI will figure this out by reading the PDF.
@@ -192,6 +193,9 @@ class IronswornGMAgent(IGameMaster):
         adds = 0
         # Example: If using a bow and have "Archer", add +1 (Placeholder for logic)
 
+        # Track the current move for narration context
+        self._current_narration_move_id = move_id
+
         # --- Rulebook lookup ---
         move_text = ""
         if self.rulebook:
@@ -203,7 +207,15 @@ class IronswornGMAgent(IGameMaster):
         risk_level = "Standard"
         odds_summary = ""
         if self.mechanics:
-            odds = self.mechanics.calculate_odds(best_val, adds)
+            # Progress roll moves use a fixed progress score, not d6 + stat
+            if move_id in self.PROGRESS_ROLL_MOVES:
+                track_type = self.PROGRESS_ROLL_MOVES[move_id]
+                track = state.get_track(track_type)
+                progress_score = track.progress_score if track else 0
+                odds = self.mechanics.calculate_progress_odds(progress_score)
+            else:
+                odds = self.mechanics.calculate_odds(best_val, adds)
+
             hit_pct = odds.get("Success", 0) + odds.get("Critical Success", 0)
             partial_pct = odds.get("Partial Success", 0)
             miss_pct = odds.get("Failure", 0) + odds.get("Critical Failure", 0)
@@ -283,8 +295,30 @@ class IronswornGMAgent(IGameMaster):
                 "- Miss: They FAIL. Things get worse. New danger, loss, or setback."
             )
 
+        # Determine the current move name for context
+        current_move = getattr(self, '_current_narration_move_id', 'unknown')
+        is_finishing_move = current_move in self.PROGRESS_ROLL_MOVES
+
+        # Build combat-awareness rule: only finishing moves can kill/defeat
+        if is_finishing_move:
+            combat_rule = (
+                "This IS a finishing move — you MAY narrate the foe's defeat or death."
+            )
+        else:
+            combat_rule = (
+                "ABSOLUTE RULE: This is a Strike/Clash, NOT 'End the Fight'. "
+                "The foe takes harm but is STILL FIGHTING. You MUST NOT:\n"
+                "- Describe the foe dying, collapsing, being defeated, or fleeing\n"
+                "- Narrate a killing blow, fatal wound, or death scene\n"
+                "- Imply the combat is over or nearly over\n"
+                "The foe is hurt but fights on. Show the wound, show their reaction, "
+                "but they are STILL a threat."
+            )
+
         system_prompt = (
             "You are a gritty, low-fantasy storyteller for Ironsworn.\n\n"
+            f"MOVE: {current_move}\n"
+            f"{combat_rule}\n\n"
             f"THE DICE HAVE SPOKEN — the result is: **{outcome_desc}**. {match_desc}\n"
             f"Dice: Action({resolution.rolls[0].value}) vs Challenge({resolution.rolls[1].value}, {resolution.rolls[2].value})\n\n"
             f"{outcome_guidance}\n\n"
@@ -295,8 +329,6 @@ class IronswornGMAgent(IGameMaster):
             "- Show, don't tell. Concrete sensory details, not summaries.\n"
             "- Stay consistent with the scene and characters from the conversation.\n"
             "- Do NOT contradict the dice. A Miss is a Miss — no hidden successes.\n"
-            "- NEVER declare the enemy defeated, killed, or the fight over — "
-            "only the 'End the Fight' move can resolve a combat.\n"
             "- NEVER narrate resource changes (momentum, health, etc.) "
             "that aren't in the mechanical result — the code handles that."
         )

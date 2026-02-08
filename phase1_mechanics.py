@@ -127,6 +127,43 @@ class IronswornMechanics(IMechanics):
             raw_formula=f"progress({progress_score}) vs {challenge1}, {challenge2}",
         )
 
+    def calculate_progress_odds(self, progress_score: int) -> Dict[str, float]:
+        """
+        Calculates exact outcome probabilities for a progress roll.
+        Progress roll: fixed progress_score vs 2d10 (no action die).
+        """
+        counts: Dict[OutcomeType, int] = {
+            OutcomeType.CRITICAL_SUCCESS: 0,
+            OutcomeType.SUCCESS: 0,
+            OutcomeType.PARTIAL: 0,
+            OutcomeType.FAILURE: 0,
+            OutcomeType.CRITICAL_FAILURE: 0,
+        }
+        # Exact enumeration: only 100 combinations of 2d10
+        for c1 in range(1, 11):
+            for c2 in range(1, 11):
+                successes = (1 if progress_score > c1 else 0) + (
+                    1 if progress_score > c2 else 0
+                )
+                match_trigger = c1 == c2
+                if successes == 2:
+                    outcome = (
+                        OutcomeType.CRITICAL_SUCCESS
+                        if match_trigger
+                        else OutcomeType.SUCCESS
+                    )
+                elif successes == 1:
+                    outcome = OutcomeType.PARTIAL
+                else:
+                    outcome = (
+                        OutcomeType.CRITICAL_FAILURE
+                        if match_trigger
+                        else OutcomeType.FAILURE
+                    )
+                counts[outcome] += 1
+        n = 100  # 10 * 10 possible combinations
+        return {outcome.value: counts[outcome] / n for outcome in OutcomeType}
+
     def calculate_odds(self, stat_val: int, adds: int) -> Dict[str, float]:
         """
         Estimates outcome probabilities via Monte Carlo simulation.
