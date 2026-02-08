@@ -163,11 +163,12 @@ class IGameMaster(ABC):
         pass
 
     @abstractmethod
-    def propose_action(self, move_id: str, state: IGameState) -> ActionProposal:
+    def propose_action(self, move_id: str, state: IGameState, user_input: str) -> ActionProposal:
         """
         Step 2: The Pause.
         Constructs the ActionProposal for user review.
         Does NOT roll dice yet.
+        Now accepts user_input so the Agent can reason about WHICH stat fits the narrative.
         """
         pass
 

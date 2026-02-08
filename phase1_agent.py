@@ -1,4 +1,6 @@
 import os
+import json
+import random
 from typing import List, Optional, Dict
 from langfuse.openai import OpenAI
 from langfuse import observe
@@ -21,7 +23,7 @@ class IronswornGMAgent(IGameMaster):
     def __init__(self, model_name="gpt-4o", rulebook=None, mechanics=None):
         self.client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
         self.model_name = model_name
-        self.rulebook = rulebook    # IRulebook — for move text and outcomes
+        self.rulebook = rulebook  # IRulebook — for move text and outcomes
         self.mechanics = mechanics  # IMechanics — for calculate_odds
 
         # Tracks the current move context across the pipeline steps.
@@ -80,14 +82,24 @@ class IronswornGMAgent(IGameMaster):
 
         # Suffer moves: reactive, triggered by the system after resource changes
         self.SUFFER_MOVES = {
-            "endure_harm", "endure_stress", "face_death", "face_desolation",
-            "companion_endure_harm", "out_of_supply", "face_a_setback",
+            "endure_harm",
+            "endure_stress",
+            "face_death",
+            "face_desolation",
+            "companion_endure_harm",
+            "out_of_supply",
+            "face_a_setback",
         }
 
         # Non-roll moves: resolved without dice (pure logic or table lookup)
         self.NO_ROLL_MOVES = {
-            "out_of_supply", "face_a_setback", "pay_the_price",
-            "advance", "aid_your_ally", "reach_a_milestone", "forsake_your_vow",
+            "out_of_supply",
+            "face_a_setback",
+            "pay_the_price",
+            "advance",
+            "aid_your_ally",
+            "reach_a_milestone",
+            "forsake_your_vow",
             "turn_the_tide",
         }
 
@@ -128,28 +140,53 @@ class IronswornGMAgent(IGameMaster):
         system_prompt = (
             "You are an expert Referee for the Ironsworn RPG. "
             "Classify the player's input as EITHER a canonical Move ID OR 'narrative_only'.\n\n"
-            "CRITICAL RULE — Ironsworn only triggers a move when there is genuine RISK, UNCERTAINTY, or OPPOSITION.\n"
+            "IRONSWORN PHILOSOPHY — The fiction comes first. Players describe what their "
+            "character does, and you determine whether the narrative demands a move. "
+            "Most social, exploratory, and low-stakes actions are 'narrative_only'. "
+            "Moves trigger ONLY when there is genuine RISK, UNCERTAINTY, or OPPOSITION.\n\n"
             "Return 'narrative_only' for:\n"
             "- Talking, asking questions, greeting, or conversing with NPCs\n"
             "- Observing, looking around, or describing what the character does casually\n"
             "- Social interactions that don't involve leverage, threats, or persuasion under pressure\n"
             "- Any action that has no meaningful risk of failure right now\n"
-            "- Asking NPCs for information when they are willing to share freely\n\n"
-            "Only trigger a Move when the fiction demands a risky or uncertain action:\n"
+            "- Asking NPCs for information when they are willing to share freely\n"
+            "- Preparing, posturing, or describing intentions without committing to a risky action yet\n\n"
+            "GM AUTHORITY — You are a REFEREE, not a yes-man. Ironsworn is dark, grounded "
+            "low-fantasy. There is no high magic, no supernatural powers unless the character's "
+            "assets explicitly grant them. You must enforce the fiction:\n"
+            "Return 'narrative_pushback' for:\n"
+            "- Physically impossible or nonsensical actions (eating a person, fighting water, "
+            "turning a sword into a guitar, flying without wings)\n"
+            "- Meta-gaming or out-of-world references (talking about dice, stats, game mechanics, "
+            "or real-world concepts like 'I eat my momentum', 'I fail all my rolls')\n"
+            "- Anachronisms that break the dark-ages tone (modern technology, drugs, memes)\n"
+            "- Joke, trivial, or grotesque Iron Vows ('vow to eat someone', 'vow to have babies')\n"
+            "Do NOT return 'narrative_pushback' for:\n"
+            "- Dark, desperate, or emotionally intense roleplay (fighting madness, clinging to "
+            "sanity, confronting despair) — these FIT Ironsworn's tone. Classify them normally.\n"
+            "- Creative but plausible actions in a harsh low-fantasy world.\n"
+            "- Unusual tactics that could work (intimidation, improvised weapons, deception).\n"
+            "When in doubt between narrative_only and narrative_pushback, prefer narrative_only.\n\n"
+            "COMBAT INTENT — If the player describes directing HARM at a creature, enemy, or "
+            "hostile force using plausible means (weapons, physical force, established abilities), "
+            "that IS a combat move. The key question: is the character trying to HURT or OVERCOME "
+            "a foe through means that make sense in the fiction? If yes, trigger a combat move:\n"
+            "  enter_the_fray — initiating combat or engaging a new foe for the first time\n"
+            "  strike — attacking when you have initiative (foe is vulnerable/unaware)\n"
+            "  clash — fighting back when your foe has initiative or attacks simultaneously\n"
+            "  end_the_fight — attempting to decisively end a combat encounter\n"
+            "  battle — resolving an entire fight in a single roll (when details don't matter)\n\n"
+            "OTHER MOVES — trigger when the fiction demands it:\n"
             "  face_danger — risky action under threat or time pressure\n"
             "  secure_an_advantage — preparing or positioning before a challenge\n"
             "  gather_information — investigating something hidden, guarded, or dangerous to learn\n"
-            "  enter_the_fray — initiating combat or engaging a new foe\n"
-            "  strike — attacking when you have initiative (foe is vulnerable/unaware)\n"
-            "  clash — fighting back when your foe has initiative\n"
-            "  end_the_fight — attempting to decisively end a combat encounter\n"
-            "  battle — resolving an entire fight in a single roll (when details don't matter)\n"
             "  compel — persuading/threatening someone who resists or is hostile\n"
             "  sojourn — resting in a community to recover\n"
             "  heal — treating serious wounds\n"
             "  resupply — scrounging for scarce provisions\n"
             "  make_camp — resting in the wild\n"
-            "  undertake_a_journey — traveling through dangerous or unknown territory\n"
+            "  undertake_a_journey — setting out to a destination, traveling between locations, "
+            "or trekking through the wilderness (in the Ironsworn world, travel is almost always perilous)\n"
             "  reach_your_destination — arriving at the end of a journey (only when progress is high)\n"
             "  forge_a_bond — deepening a relationship with a person or community\n"
             "  test_your_bond — when a bond is tested through conflict, betrayal, or circumstance\n"
@@ -158,14 +195,20 @@ class IronswornGMAgent(IGameMaster):
             "  swear_an_iron_vow — making a sacred oath\n"
             "  fulfill_your_vow — completing a sworn vow (only when progress is high)\n"
             "  forsake_your_vow — renouncing or abandoning a sworn vow\n\n"
-            "When in doubt, prefer 'narrative_only'. Let the fiction breathe.\n\n"
-            "RESPOND WITH EXACTLY ONE MOVE ID FROM THE LIST ABOVE, OR 'narrative_only'.\n"
+            "TRAVEL — If the player sets out for a destination or describes traveling between "
+            "locations, use 'undertake_a_journey'. The Ironsworn world is dangerous; travel is "
+            "rarely safe enough to be narrative_only.\n\n"
+            "When neither combat intent, travel, nor any other risky action is present, return 'narrative_only'. "
+            "Let the fiction breathe — but never ignore a player's intent to fight or travel.\n\n"
+            "RESPOND WITH EXACTLY ONE MOVE ID FROM THE LIST ABOVE, OR 'narrative_only', "
+            "OR 'narrative_pushback' (for absurd/impossible/tone-breaking inputs).\n"
             "Do NOT write a story, sentence, or explanation. Output a single token like: strike\n"
             "VALID OUTPUTS: face_danger, secure_an_advantage, gather_information, "
             "enter_the_fray, strike, clash, end_the_fight, battle, compel, sojourn, "
             "heal, resupply, make_camp, undertake_a_journey, reach_your_destination, "
             "forge_a_bond, test_your_bond, draw_the_circle, turn_the_tide, "
-            "swear_an_iron_vow, fulfill_your_vow, forsake_your_vow, narrative_only"
+            "swear_an_iron_vow, fulfill_your_vow, forsake_your_vow, narrative_only, "
+            "narrative_pushback"
         )
         recent = self._recent_chat(chat_history)
         messages = [
@@ -178,14 +221,14 @@ class IronswornGMAgent(IGameMaster):
             model=self.model_name,
             messages=messages,
             temperature=0.0,  # Deterministic classification
-            max_tokens=20,    # Prevent narrative generation — move IDs are short
+            max_tokens=20,  # Prevent narrative generation — move IDs are short
         )
 
         raw = response.choices[0].message.content.strip().lower()
 
         # Validate: if the LLM returned something other than a known move_id,
         # extract any known move_id from the response, or fall back to narrative_only.
-        if raw in self.move_mappings or raw == "narrative_only":
+        if raw in self.move_mappings or raw in ("narrative_only", "narrative_pushback"):
             return raw
 
         # Fuzzy recovery: check if a known move_id appears in the response
@@ -197,29 +240,58 @@ class IronswornGMAgent(IGameMaster):
         return "narrative_only"
 
     @observe(name="propose_action")
-    def propose_action(self, move_id: str, state: IGameState) -> ActionProposal:
+    def propose_action(
+        self, move_id: str, state: IGameState, user_input: str
+    ) -> ActionProposal:
         """
-        Step 2: Build the Proposal.
-        In Phase 1, we use Python logic to pick the best stat (the "Expert System" approach).
+        Step 2: Build the Proposal (Agentic).
+        Uses the LLM to pick the best stat based on the player's narrative,
+        rather than just selecting the highest number.
         Also looks up the actual move text from the rulebook and calculates odds.
         """
-        possible_stats = self.move_mappings.get(move_id, [])
+        # 1. Get valid stats for this move
+        valid_stats = self.move_mappings.get(
+            move_id, ["edge", "heart", "iron", "shadow", "wits"]
+        )
 
-        # Default Logic: Pick the highest valid stat for the move
-        # In a real game, the user would choose, but for this Agent we auto-optimize.
-        best_stat = "edge"
-        best_val = -1
+        # If move has no stats (progress roll, special), skip LLM selection
+        if not valid_stats:
+            selected = "flat"
+            base_val = 0
+            reasoning = f"No stat roll for {move_id}."
+        else:
+            # 2. Build Prompt — ask the LLM which stat fits the narrative
+            stat_context = ", ".join(
+                [f"{k} ({state.get_stat(k)})" for k in valid_stats]
+            )
+            prompt = (
+                f'User Action: "{user_input}"\n'
+                f"Move: {move_id}\n"
+                f"Allowed Stats: {valid_stats}\n"
+                f"Character Sheet: {stat_context}\n\n"
+                "Task: Pick the best stat based on the narrative. "
+                "If they are sneaking, use Shadow. If running, use Edge.\n"
+                "Do not just pick the highest number.\n"
+                'Return JSON: { "selected_stat": "...", "reasoning": "..." }'
+            )
 
-        for stat_name in possible_stats:
-            val = state.get_stat(stat_name)
-            if val > best_val:
-                best_val = val
-                best_stat = stat_name
+            # 3. Call LLM
+            response = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"},
+                temperature=0.3,
+            )
 
-        # If move has no stats (or special case), default to 0
-        if not possible_stats:
-            best_val = 0
-            best_stat = "flat"
+            data = json.loads(response.choices[0].message.content)
+            selected = data.get("selected_stat", valid_stats[0])
+            reasoning = data.get("reasoning", "Agent decision.")
+
+            # Validate: ensure selected stat is actually in the allowed list
+            if selected not in valid_stats:
+                selected = valid_stats[0]
+
+            base_val = state.get_stat(selected)
 
         # Check for asset bonuses matching this move
         adds = 0
@@ -227,8 +299,9 @@ class IronswornGMAgent(IGameMaster):
             bonus = asset.get("move_bonuses", {}).get(move_id, 0)
             adds += bonus
 
-        # Track the current move for narration context
+        # Track the current move and player action for narration context
         self._current_narration_move_id = move_id
+        self._current_player_action = user_input
 
         # --- Rulebook lookup ---
         move_text = ""
@@ -238,7 +311,7 @@ class IronswornGMAgent(IGameMaster):
             self._current_move_text = self.rulebook.get_move_full_text(move_id)
 
         # --- Odds calculation ---
-        risk_level = "Standard"
+        risk_level = "Calculated"
         odds_summary = ""
         if self.mechanics:
             # Progress roll moves use a fixed progress score, not d6 + stat
@@ -248,14 +321,12 @@ class IronswornGMAgent(IGameMaster):
                 progress_score = track.progress_score if track else 0
                 odds = self.mechanics.calculate_progress_odds(progress_score)
             else:
-                odds = self.mechanics.calculate_odds(best_val, adds)
+                odds = self.mechanics.calculate_odds(base_val, adds)
 
             hit_pct = odds.get("Success", 0) + odds.get("Critical Success", 0)
             partial_pct = odds.get("Partial Success", 0)
             miss_pct = odds.get("Failure", 0) + odds.get("Critical Failure", 0)
-            odds_summary = (
-                f"Strong Hit {hit_pct:.0%} / Weak Hit {partial_pct:.0%} / Miss {miss_pct:.0%}"
-            )
+            odds_summary = f"Strong Hit {hit_pct:.0%} / Weak Hit {partial_pct:.0%} / Miss {miss_pct:.0%}"
             # Classify risk from probability
             total_success = hit_pct + partial_pct
             if total_success >= 0.75:
@@ -265,17 +336,17 @@ class IronswornGMAgent(IGameMaster):
             else:
                 risk_level = f"Dangerous ({odds_summary})"
 
-        reasoning = f"Auto-selected highest stat ({best_stat}) for {move_id}."
         if move_text:
             reasoning += f"\nMove trigger: {move_text}"
         if odds_summary:
             reasoning += f"\nOdds: {odds_summary}"
 
+        # 4. Return Proposal
         return ActionProposal(
             move_id=move_id,
             move_name=move_id.replace("_", " ").title(),
-            stat_to_roll=best_stat,
-            base_value=best_val,
+            stat_to_roll=selected,
+            base_value=base_val,
             adds=adds,
             risk_level=risk_level,
             reasoning=reasoning,
@@ -330,7 +401,7 @@ class IronswornGMAgent(IGameMaster):
             )
 
         # Determine the current move name for context
-        current_move = getattr(self, '_current_narration_move_id', 'unknown')
+        current_move = getattr(self, "_current_narration_move_id", "unknown")
         is_finishing_move = current_move in self.PROGRESS_ROLL_MOVES
 
         # Build combat-awareness rule: only finishing moves can kill/defeat
@@ -366,30 +437,50 @@ class IronswornGMAgent(IGameMaster):
             )
 
         system_prompt = (
-            "You are a gritty, low-fantasy storyteller for Ironsworn.\n\n"
+            "You are the narrator of a dark, low-fantasy novel. "
+            "Your prose is spare, brutal, and alive with sensory detail — "
+            "Cormac McCarthy meets Dark Souls.\n\n"
+            "GROUNDING RULE — Ironsworn is dark, grounded low-fantasy. Even when narrating "
+            "a dice result, keep the fiction plausible:\n"
+            "- No high magic, telekinesis, psychic powers, or supernatural abilities unless "
+            "the character's assets explicitly grant them.\n"
+            "- Weapons stay weapons. Swords do not transform into instruments.\n"
+            "- If the player's stated action was absurd or impossible, narrate what the "
+            "character ACTUALLY does — translate the intent into something that fits the "
+            "dark, grounded world. A player who says 'play my battle guitar' is really "
+            "swinging a blade; narrate the blade.\n"
+            "- Vows and oaths should feel weighty and meaningful, never comical.\n\n"
             f"MOVE: {current_move}\n"
             f"{combat_rule}\n\n"
             f"{move_text_context}"
-            f"THE DICE HAVE SPOKEN — the result is: **{outcome_desc}**. {match_desc}\n"
+            f"Write the outcome based on the dice result: **{outcome_desc}**. {match_desc}\n"
             f"Dice: Action({resolution.rolls[0].value}) vs Challenge({resolution.rolls[1].value}, {resolution.rolls[2].value})\n\n"
             f"{outcome_guidance}\n\n"
             f"{narrative_context}"
             "If it's a Match, something dramatic and unexpected happens (Opportunity on hit, Twist on miss).\n\n"
             "WRITING RULES:\n"
-            "- 2–4 sentences MAX. Short and punchy, not a wall of text.\n"
-            "- Include NPC dialogue where appropriate — use quotation marks.\n"
-            "- Show, don't tell. Concrete sensory details, not summaries.\n"
+            "- SHOW, DON'T TELL: Describe the blade snapping, the tendon tearing, "
+            "the torch guttering in the wind — never just say 'you failed' or 'you succeeded'.\n"
+            "- SENSORY DETAIL: Every response must include at least one concrete "
+            "smell, sound, or texture. Burning pitch, cracking bone, wet iron.\n"
+            "- CONSEQUENCE: If this is a Failure, the situation gets worse IMMEDIATELY — "
+            "a new threat appears, a wound opens, an ally screams. "
+            "If this is a Success, the hero DOMINATES — the strike lands clean, "
+            "the lock yields, the enemy staggers.\n"
+            "- BREVITY: 3–4 sentences MAX. Every word earns its place. No padding.\n"
             "- Stay consistent with the scene and characters from the conversation.\n"
             "- Do NOT contradict the dice. A Miss is a Miss — no hidden successes.\n"
             "- NEVER narrate resource changes (momentum, health, etc.) "
             "that aren't in the mechanical result — the code handles that."
         )
 
+        player_action = getattr(self, "_current_player_action", "")
         log_context = "\n".join(context[-3:])
         user_content = (
+            f'The player\'s action: "{player_action}"\n'
             f"Recent log: {log_context}\n\n"
-            f"The result is {outcome_desc}. Narrate what happens next. "
-            "Stay in the scene from the conversation above."
+            f"The result is {outcome_desc}. Narrate the outcome of the player's action above. "
+            "Stay in the scene from the conversation."
         )
 
         recent = self._recent_chat(chat_history)
@@ -438,6 +529,84 @@ class IronswornGMAgent(IGameMaster):
         except Exception:
             return None
 
+    @observe(name="generate_opening_scene")
+    def generate_opening_scene(self, rulebook) -> Optional[str]:
+        """
+        Generate a unique Inciting Incident using Oracle tables and the LLM.
+        Pulls random Action, Theme, and Location oracle results, then asks the
+        LLM to weave them into a 2-paragraph opening scene that demands an Iron Vow.
+        Returns None on API failure so the game can still run.
+        """
+        try:
+            # Fetch oracle tables
+            theme_table = rulebook.get_oracle_table("theme")
+            action_table = rulebook.get_oracle_table("action")
+            location_table = rulebook.get_oracle_table("location")
+
+            # Pick a random result from each (fall back to defaults if table missing)
+            theme = (
+                random.choice(theme_table)
+                if theme_table != ["Table not found."]
+                else "Betrayal"
+            )
+            action = (
+                random.choice(action_table)
+                if action_table != ["Table not found."]
+                else "Find"
+            )
+            location = (
+                random.choice(location_table)
+                if location_table != ["Table not found."]
+                else "Dark Forest"
+            )
+
+            # Build hero context from stored references
+            hero_name = "the hero"
+            hero_stats = ""
+            if self.rulebook and hasattr(self, "_opening_hero"):
+                hero_name = self._opening_hero.get("name", "the hero")
+                hero_stats = self._opening_hero.get("stats", "")
+
+            system_prompt = (
+                "Generate a gritty, atmospheric opening scene for an Ironsworn RPG session.\n\n"
+                "STYLE: Cormac McCarthy meets Dark Souls. Sparse prose. No mercy. "
+                "Every sentence earns its place.\n\n"
+                "STRUCTURE REQUIREMENTS:\n"
+                "- Start IN MEDIA RES — the hero is already in the middle of something going wrong.\n"
+                "- Establish sensory details in the first line: smell, temperature, texture. "
+                "The reader should feel the world before they understand it.\n"
+                "- Present an immediate, concrete problem that DEMANDS an Iron Vow. "
+                "Someone is dying, something is stolen, a village is burning — make it visceral.\n"
+                "- End with a direct question to the hero: what do they swear to do?\n\n"
+                "CONSTRAINTS:\n"
+                "- Exactly 2 paragraphs. No more.\n"
+                "- No game mechanics, no stats, no dice references.\n"
+                "- Use at least one line of dialogue (NPC, dying words, a whisper, etc.).\n"
+                "- Do NOT resolve the situation — leave it open for the player.\n"
+            )
+
+            user_prompt = (
+                f"Oracle Draws:\n"
+                f"  Action: {action}\n"
+                f"  Theme: {theme}\n"
+                f"  Location: {location}\n\n"
+                f"Hero: {hero_name}\n"
+                f"{f'Stats: {hero_stats}' if hero_stats else ''}\n\n"
+                "Write the opening scene."
+            )
+
+            response = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.8,
+            )
+            return response.choices[0].message.content.strip()
+        except Exception:
+            return None
+
     @observe(name="respond_narrative")
     def respond_narrative(
         self,
@@ -457,6 +626,17 @@ class IronswornGMAgent(IGameMaster):
                 "- Use NPC dialogue with quotation marks when someone would speak.\n"
                 "- Describe what the character sees, hears, or feels — concrete details.\n"
                 "- Stay consistent with the scene and characters from the conversation.\n\n"
+                "GM AUTHORITY — You are the referee. Ironsworn is dark, grounded low-fantasy. "
+                "If the player describes something absurd, impossible, or tonally wrong "
+                "(e.g. disco dancing in combat, transforming weapons into instruments, "
+                "cannibalistic oaths, fighting inanimate objects, joke actions mid-danger):\n"
+                "- Do NOT narrate the absurd thing as happening or succeeding.\n"
+                "- Instead, have the WORLD RESIST: the character hesitates, an NPC reacts with "
+                "horror or confusion, the environment doesn't cooperate, or the character's "
+                "instincts pull them back to reality.\n"
+                "- Gently redirect toward grounded fiction that fits the dark, low-fantasy tone.\n"
+                "- Example: If the player says 'turn my sword into a guitar', describe the blade "
+                "humming with strange energy but remaining steel — don't conjure a guitar.\n\n"
                 "STRICT RULES—you MUST NOT:\n"
                 "- Mention dice, stats, moves, or any game mechanics.\n"
                 "- Resolve an action or declare success/failure.\n"

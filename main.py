@@ -34,15 +34,8 @@ XP_PER_RANK = {
 
 # Default harm/stress caused by combat misses (Phase 1 simplification).
 # In Ironsworn, the actual amount comes from "Pay the Price".
-HARM_ON_MISS = {
-    "strike": 1,
-    "clash": 2,
-    "enter_the_fray": 1,
-    "battle": 2,
-}
-STRESS_ON_MISS = {
-    "compel": 1,
-}
+HARM_ON_MISS = {}  # Combat miss harm removed — Pay the Price handles it per RAW
+STRESS_ON_MISS = {}  # Compel miss stress removed — Pay the Price handles it per RAW
 
 # Stat options for reactive suffer moves (highest is auto-selected)
 SUFFER_MOVE_STATS = {
@@ -71,19 +64,108 @@ def add_miss_consequences(move_id, result):
     """
     Add health/spirit damage to the result's resource_updates for moves
     that cause harm or stress on a miss.
+    Critical Failure (match on miss) doubles the harm/stress.
     Must be called BEFORE apply_resource_updates.
     """
     is_miss = result.outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE)
     if not is_miss:
         return
 
+    is_critical = result.outcome == OutcomeType.CRITICAL_FAILURE
+
     if move_id in HARM_ON_MISS:
         harm = HARM_ON_MISS[move_id]
-        result.resource_updates["health"] = result.resource_updates.get("health", 0) - harm
+        if is_critical:
+            harm *= 2  # Complication: doubled harm
+        result.resource_updates["health"] = (
+            result.resource_updates.get("health", 0) - harm
+        )
 
     if move_id in STRESS_ON_MISS:
         stress = STRESS_ON_MISS[move_id]
-        result.resource_updates["spirit"] = result.resource_updates.get("spirit", 0) - stress
+        if is_critical:
+            stress *= 2  # Complication: doubled stress
+        result.resource_updates["spirit"] = (
+            result.resource_updates.get("spirit", 0) - stress
+        )
+
+
+# Moves that already have hardcoded miss consequences — skip PtP to avoid double-dip
+_MOVES_WITH_MISS_CONSEQUENCES = set(HARM_ON_MISS) | set(STRESS_ON_MISS)
+
+
+def apply_pay_the_price(move_id, result, state, mechanics, max_depth=4):
+    """
+    On a miss for moves without hardcoded harm/stress, roll the Pay the Price
+    table and apply mechanical consequences.  Returns a list of display messages.
+    """
+    is_miss = result.outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE)
+    if not is_miss:
+        return []
+
+    messages = []
+    rolls_remaining = 1
+    depth = 0
+
+    while rolls_remaining > 0 and depth < max_depth:
+        rolls_remaining -= 1
+        depth += 1
+        ptp = mechanics.resolve_pay_the_price()
+        roll_val = ptp["roll"]
+        ptp_text = ptp["result"]
+        messages.append(f"Pay the Price (d100: {roll_val}): {ptp_text}")
+
+        if 1 <= roll_val <= 2:
+            # "Roll again and apply that result but make it worse."
+            rolls_remaining += 1
+        elif 51 <= roll_val <= 59:
+            # "It causes a delay or puts you at a disadvantage."
+            state.update_resource("momentum", -1)
+            messages.append(f"  Momentum -1 -> {state.get_stat('momentum')}")
+        elif 60 <= roll_val <= 68:
+            # "It is harmful."
+            state.update_resource("health", -1)
+            messages.append(f"  Health -1 -> {state.get_stat('health')}")
+            suffer = process_suffer_chain("endure_harm", state, mechanics)
+            messages.extend(f"  {m}" for m in suffer)
+        elif 69 <= roll_val <= 76:
+            # "It is stressful."
+            state.update_resource("spirit", -1)
+            messages.append(f"  Spirit -1 -> {state.get_stat('spirit')}")
+            suffer = process_suffer_chain("endure_stress", state, mechanics)
+            messages.extend(f"  {m}" for m in suffer)
+        elif 86 <= roll_val <= 90:
+            # "It wastes resources."
+            state.update_resource("supply", -1)
+            messages.append(f"  Supply -1 -> {state.get_stat('supply')}")
+            if state.get_stat("supply") == 0:
+                suffer = process_suffer_chain("out_of_supply", state, mechanics)
+                messages.extend(f"  {m}" for m in suffer)
+        elif 95 <= roll_val <= 98:
+            # "A friend, companion, or ally is put in harm's way"
+            companion = state.get_companion()
+            if companion:
+                state.update_companion_health(companion.name, -1)
+                messages.append(
+                    f"  {companion.name} takes 1 harm! (Health: {companion.health}/5)"
+                )
+                suffer = process_suffer_chain("companion_endure_harm", state, mechanics)
+                messages.extend(f"  {m}" for m in suffer)
+            else:
+                state.update_resource("health", -1)
+                messages.append(
+                    f"  Health -1 -> {state.get_stat('health')} "
+                    "(no ally — you take the harm)"
+                )
+                suffer = process_suffer_chain("endure_harm", state, mechanics)
+                messages.extend(f"  {m}" for m in suffer)
+        elif 99 <= roll_val <= 100:
+            # "Roll twice more on this table. Both results occur."
+            rolls_remaining += 2
+        # All other results (3-50, 77-85, 91-94) are narrative-only —
+        # the narrator/GM weaves them into the fiction.
+
+    return messages
 
 
 def trigger_suffer_move(move_id, state, mechanics):
@@ -111,8 +193,7 @@ def trigger_suffer_move(move_id, state, mechanics):
 
     if move_id == "face_a_setback":
         messages.append(
-            "   ⬇️  Face a Setback: momentum at minimum, "
-            "overflow converted to -1 health"
+            "   ⬇️  Face a Setback: momentum at minimum, overflow converted to -1 health"
         )
         state.update_resource("health", -1)
         return messages, None
@@ -157,8 +238,11 @@ def trigger_suffer_move(move_id, state, mechanics):
             if comp_health == 0:
                 # Companion is killed or lost — remove the asset
                 state.character.assets = [
-                    a for a in state.character.assets
-                    if not (a.health is not None and a.name.lower() == comp_name.lower())
+                    a
+                    for a in state.character.assets
+                    if not (
+                        a.health is not None and a.name.lower() == comp_name.lower()
+                    )
                 ]
                 messages.append(f"      ☠️  {comp_name} is killed or permanently lost!")
             else:
@@ -262,7 +346,9 @@ def trigger_suffer_move(move_id, state, mechanics):
 
     elif move_id == "face_death":
         if is_hit:
-            messages.append("      ✓ Death rejects you. You are cast back into the mortal world.")
+            messages.append(
+                "      ✓ Death rejects you. You are cast back into the mortal world."
+            )
         elif is_miss:
             messages.append("      ☠️  You are dead.")
         else:  # partial
@@ -302,6 +388,17 @@ def process_suffer_chain(initial_move_id, state, mechanics, max_depth=5):
         depth += 1
 
     return all_messages
+
+
+# Terminal game-over phrases from Face Death / Face Desolation misses
+_GAME_OVER_PHRASES = ("You are dead.", "You succumb to despair. You are lost.")
+
+
+def is_game_over(suffer_messages):
+    """Check if any suffer chain message indicates a terminal game-over."""
+    return any(
+        phrase in msg for msg in suffer_messages for phrase in _GAME_OVER_PHRASES
+    )
 
 
 # ──────────────────────────────────────────────
@@ -352,11 +449,24 @@ def process_turn(gm, user_input, state, rulebook, hero):
 
         # "Finish" intent keywords → end_the_fight (deterministic override)
         finish_keywords = [
-            "finish", "end the fight", "end this", "killing blow",
-            "deliver the final", "final strike", "end him", "end her",
-            "end them", "finish him", "finish her", "finish them",
-            "put down", "put an end", "coup de grace", "decisive",
-            "finish off", "finish this",
+            "finish",
+            "end the fight",
+            "end this",
+            "killing blow",
+            "deliver the final",
+            "final strike",
+            "end him",
+            "end her",
+            "end them",
+            "finish him",
+            "finish her",
+            "finish them",
+            "put down",
+            "put an end",
+            "coup de grace",
+            "decisive",
+            "finish off",
+            "finish this",
         ]
         if any(kw in lower_input for kw in finish_keywords):
             move_id = "end_the_fight"
@@ -366,19 +476,95 @@ def process_turn(gm, user_input, state, rulebook, hero):
         elif progress >= 10 and move_id == "strike":
             move_id = "end_the_fight"
 
+        # Guard: end_the_fight at very low progress is a near-guaranteed miss.
+        # Redirect to strike and let the player build progress first.
+        if move_id == "end_the_fight" and progress < 4:
+            move_id = "strike"
+
         # Fallback: if LLM returned narrative_only during combat but
         # the input clearly describes an attack, override to strike.
         elif move_id == "narrative_only":
             combat_keywords = [
-                "attack", "strike", "hit", "swing", "slash", "stab", "fight",
-                "blade", "sword", "weapon", "kill", "slay", "cut", "charge",
-                "lunge", "thrust", "punch", "shoot", "arrow", "blow",
+                "attack",
+                "strike",
+                "hit",
+                "swing",
+                "slash",
+                "stab",
+                "fight",
+                "blade",
+                "sword",
+                "weapon",
+                "kill",
+                "slay",
+                "cut",
+                "charge",
+                "lunge",
+                "thrust",
+                "punch",
+                "shoot",
+                "arrow",
+                "blow",
             ]
             if any(kw in lower_input for kw in combat_keywords):
                 move_id = "strike"
 
+    # --- No combat track: enforce enter_the_fray ---
+    # Ironsworn rule: you must Enter the Fray before you can Strike or Clash.
+    # If the LLM classified as strike/clash but there's no combat track yet,
+    # auto-promote to enter_the_fray so combat starts properly.
+    if not combat_track and move_id in ("strike", "clash"):
+        move_id = "enter_the_fray"
+
+    # If the LLM returned narrative_only but the player clearly describes
+    # attacking or harming a foe, promote to enter_the_fray.
+    if not combat_track and move_id == "narrative_only":
+        lower_input = user_input.lower()
+        aggression_keywords = [
+            "attack",
+            "strike",
+            "hit",
+            "slash",
+            "stab",
+            "kill",
+            "slay",
+            "damage",
+            "harm",
+            "destroy",
+            "smash",
+            "crush",
+            "blast",
+            "burn",
+            "shoot",
+            "cut",
+            "charge",
+            "lunge",
+            "thrust",
+            "punch",
+        ]
+        if any(kw in lower_input for kw in aggression_keywords):
+            move_id = "enter_the_fray"
+
+    # Guard: forsake_your_vow requires an active vow to forsake.
+    if move_id == "forsake_your_vow":
+        vow_tracks = state.find_tracks_by_type("vow")
+        if not vow_tracks:
+            move_id = "narrative_pushback"
+
+    # Guard: swear_an_iron_vow for absurd/impossible vows should be pushback.
+    if move_id == "swear_an_iron_vow":
+        absurd_vow_keywords = ["eat", "cannib", "consume the", "devour"]
+        if any(kw in user_input.lower() for kw in absurd_vow_keywords):
+            move_id = "narrative_pushback"
+
     # Record user message NOW so all subsequent calls see it
     state.chat_history.append({"role": "user", "content": user_input})
+
+    if move_id == "narrative_pushback":
+        reply = gm.respond_narrative(
+            user_input, state.log_history, hero.name, state.chat_history
+        )
+        return {"type": "pushback", "move_id": move_id, "reply": reply}
 
     if move_id == "narrative_only":
         reply = gm.respond_narrative(
@@ -386,11 +572,15 @@ def process_turn(gm, user_input, state, rulebook, hero):
         )
         return {"type": "narrative", "move_id": move_id, "reply": reply}
 
-    # Step 2: Propose (deterministic stat selection + rulebook lookup + odds calc)
-    proposal = gm.propose_action(move_id, state)
+    # Step 2: Propose (agentic stat selection + rulebook lookup + odds calc)
+    proposal = gm.propose_action(move_id, state, user_input)
 
     # Apply Turn the Tide +1 adds if the bonus is active
-    if move_id in ("strike", "clash") and hasattr(state, '_turn_the_tide_bonus') and state._turn_the_tide_bonus:
+    if (
+        move_id in ("strike", "clash")
+        and hasattr(state, "_turn_the_tide_bonus")
+        and state._turn_the_tide_bonus
+    ):
         proposal.adds += 1
         proposal.reasoning += "\n+1 from Turn the Tide!"
 
@@ -433,12 +623,17 @@ def resolve_move(gm, proposal, state, mechanics, rulebook=None):
         result.narrative_cues.append(f"Hero suffers from: {conditions}")
 
     # On a miss, roll Action + Theme oracles for a "Pay the Price" consequence hint
-    if rulebook and result.outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE):
+    if rulebook and result.outcome in (
+        OutcomeType.FAILURE,
+        OutcomeType.CRITICAL_FAILURE,
+    ):
         action_table = rulebook.get_oracle_table("action")
         theme_table = rulebook.get_oracle_table("theme")
         # Only generate hint if both tables are real (not the "Table not found." fallback)
         if action_table != ["Table not found."] and theme_table != ["Table not found."]:
-            oracle_hint = f"{random.choice(action_table)} + {random.choice(theme_table)}"
+            oracle_hint = (
+                f"{random.choice(action_table)} + {random.choice(theme_table)}"
+            )
             result.narrative_cues.append(f"Pay the Price oracle hint: {oracle_hint}")
 
     story = gm.narrate_outcome(result, state.log_history, state.chat_history)
@@ -481,11 +676,15 @@ def handle_progress_effects(move_id, result, state, gm):
             messages.append(f"⚔️  Combat started: {track.name} ({track.rank.value})")
         if is_strong:
             # Strong hit: take +2 momentum AND initiative
-            result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 2
+            result.resource_updates["momentum"] = (
+                result.resource_updates.get("momentum", 0) + 2
+            )
             messages.append("   ✓ Strong hit: +2 momentum, you have initiative")
         elif outcome == "Partial Success":
             # Weak hit: choose one — we auto-pick +2 momentum (more trackable than "initiative")
-            result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 2
+            result.resource_updates["momentum"] = (
+                result.resource_updates.get("momentum", 0) + 2
+            )
             messages.append("   ✓ Weak hit: chose +2 momentum (Bolster your position)")
         messages.append(f"   {state.get_track('combat').progress_display}")
 
@@ -502,21 +701,27 @@ def handle_progress_effects(move_id, result, state, gm):
         # Create a vow track with a unique key (supports multiple concurrent vows)
         vow_key = state.create_vow_key()
         existing_vows = state.find_tracks_by_type("vow")
-        vow_label = "Iron Vow" if not existing_vows else f"Iron Vow ({len(existing_vows) + 1})"
-        track = ProgressTrack(
-            name=vow_label, rank=Rank.DANGEROUS, track_type="vow"
+        vow_label = (
+            "Iron Vow" if not existing_vows else f"Iron Vow ({len(existing_vows) + 1})"
         )
+        track = ProgressTrack(name=vow_label, rank=Rank.DANGEROUS, track_type="vow")
         state.set_track(vow_key, track)
         messages.append(f"🔥 Vow sworn: {track.name} ({track.rank.value})")
         messages.append(f"   {track.progress_display}")
 
     # --- Turn the Tide: consume the +1 bonus on strike/clash ---
 
-    if move_id in ("strike", "clash") and hasattr(state, '_turn_the_tide_bonus') and state._turn_the_tide_bonus:
+    if (
+        move_id in ("strike", "clash")
+        and hasattr(state, "_turn_the_tide_bonus")
+        and state._turn_the_tide_bonus
+    ):
         # The +1 adds was already applied to the proposal before rolling.
         # Now grant +1 extra momentum on any hit.
         if is_hit:
-            result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 1
+            result.resource_updates["momentum"] = (
+                result.resource_updates.get("momentum", 0) + 1
+            )
             messages.append("⚡ Turn the Tide: +1 bonus momentum on hit!")
         state._turn_the_tide_bonus = False
 
@@ -565,13 +770,21 @@ def handle_progress_effects(move_id, result, state, gm):
                 name="Ritual Duel", rank=DEFAULT_FOE_RANK, track_type="combat"
             )
             state.set_track("combat", track)
-            messages.append(f"⚔️  Ritual combat started: {track.name} ({track.rank.value})")
+            messages.append(
+                f"⚔️  Ritual combat started: {track.name} ({track.rank.value})"
+            )
         if is_strong:
-            result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 1
+            result.resource_updates["momentum"] = (
+                result.resource_updates.get("momentum", 0) + 1
+            )
             messages.append("   ✓ Strong hit: +1 momentum, choose up to two boasts")
         elif outcome == "Partial Success":
-            messages.append("   ✓ Weak hit: choose one boast in exchange for +1 momentum")
-            result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 1
+            messages.append(
+                "   ✓ Weak hit: choose one boast in exchange for +1 momentum"
+            )
+            result.resource_updates["momentum"] = (
+                result.resource_updates.get("momentum", 0) + 1
+            )
 
     # --- Bond progress ---
 
@@ -585,7 +798,9 @@ def handle_progress_effects(move_id, result, state, gm):
         if is_strong:
             messages.append("🤝 Bond strengthened! Choose: +1 spirit or +2 momentum")
             # Auto-pick: +2 momentum (more impactful)
-            result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 2
+            result.resource_updates["momentum"] = (
+                result.resource_updates.get("momentum", 0) + 2
+            )
         elif outcome == "Partial Success":
             messages.append("🤝 Bond is fragile — you must prove your loyalty.")
         else:
@@ -607,9 +822,13 @@ def handle_progress_effects(move_id, result, state, gm):
         if is_strong:
             messages.append("📖 Things come to pass as you had hoped. A fitting end.")
         elif outcome == "Partial Success":
-            messages.append("📖 Your life takes an unexpected turn, but not for the worse.")
+            messages.append(
+                "📖 Your life takes an unexpected turn, but not for the worse."
+            )
         else:
-            messages.append("📖 Your fears are realized. The epilogue is bittersweet or tragic.")
+            messages.append(
+                "📖 Your fears are realized. The epilogue is bittersweet or tragic."
+            )
 
     # --- Progress roll resolution (end combat/journey/vow) ---
 
@@ -673,6 +892,75 @@ def handle_progress_effects(move_id, result, state, gm):
     return messages
 
 
+def apply_critical_progress_effects(move_id, result, state, gm):
+    """
+    Apply additional progress-track effects for critical outcomes (matches).
+    Called AFTER handle_progress_effects so that normal progress is already marked.
+
+    Critical Success (Opportunity):
+      - Extra progress mark on hit-triggered moves (strike, clash, undertake_a_journey).
+      - If the move created a track (enter_the_fray, swear_an_iron_vow), mark bonus progress.
+
+    Critical Failure (Complication):
+      - Lose progress on the most relevant active track (combat > journey > vow).
+    """
+    messages = []
+
+    if result.outcome == OutcomeType.CRITICAL_SUCCESS:
+        # Extra progress for progress-on-hit moves (already marked once normally)
+        if move_id in gm.PROGRESS_ON_HIT:
+            track_type = gm.PROGRESS_ON_HIT[move_id]
+            track = state.get_track(track_type)
+            if track:
+                track.mark_progress()
+                messages.append(
+                    f"⚡ MATCH — Opportunity! Extra progress on {track.name}: "
+                    f"{track.progress_display}"
+                )
+
+        # Bonus progress on track-creating moves
+        if move_id == "enter_the_fray":
+            track = state.get_track("combat")
+            if track:
+                track.mark_progress()
+                messages.append(
+                    f"⚡ MATCH — Opportunity! Bonus progress on {track.name}: "
+                    f"{track.progress_display}"
+                )
+        elif move_id == "swear_an_iron_vow":
+            best_vow = state.find_best_track("vow")
+            if best_vow:
+                _, vow = best_vow
+                vow.mark_progress()
+                messages.append(
+                    f"⚡ MATCH — Opportunity! Bonus progress on {vow.name}: "
+                    f"{vow.progress_display}"
+                )
+
+    elif result.outcome == OutcomeType.CRITICAL_FAILURE:
+        # Lose progress on the most relevant active track
+        for tt in ("combat", "journey"):
+            track = state.get_track(tt)
+            if track and track.ticks > 0:
+                ticks_per_rank = {
+                    Rank.TROUBLESOME: 12,
+                    Rank.DANGEROUS: 8,
+                    Rank.FORMIDABLE: 4,
+                    Rank.EXTREME: 2,
+                    Rank.EPIC: 1,
+                }
+                ticks_to_lose = ticks_per_rank.get(track.rank, 4)
+                old_score = track.progress_score
+                track.ticks = max(0, track.ticks - ticks_to_lose)
+                messages.append(
+                    f"💥 MATCH — Complication! Lost progress on {track.name} "
+                    f"({old_score} -> {track.progress_score}): {track.progress_display}"
+                )
+                break  # Only regress one track
+
+    return messages
+
+
 # ──────────────────────────────────────────────
 # The Game Loop (I/O lives here, tracing lives above)
 # ──────────────────────────────────────────────
@@ -695,7 +983,9 @@ def run_game():
             Asset(
                 name="Shadow-Walk",
                 category="Path",
-                abilities=["When you Face Danger or Secure an Advantage by sneaking or hiding, add +1."],
+                abilities=[
+                    "When you Face Danger or Secure an Advantage by sneaking or hiding, add +1."
+                ],
                 move_bonuses={"face_danger": 1, "secure_an_advantage": 1},
             ),
         ],
@@ -724,17 +1014,33 @@ def run_game():
         session_id=SESSION_ID,
         user_id=hero.name,
     ):
-        # Opening scene
+        # ── Session Zero: Inciting Incident ──
+        # Pass hero info to the agent so the opening scene can reference the character
+        gm._opening_hero = {
+            "name": hero.name,
+            "stats": ", ".join(f"{k}: {v}" for k, v in hero.stats.items()),
+        }
         print("   🔍 GM is setting the scene...", end="\r")
-        opening = traced_opening_scene(gm, hero.name)
+        opening = gm.generate_opening_scene(rulebook)
         if opening:
             print(f"\n📝 {opening}\n")
+            state.log_history.append(f"Opening Scene: {opening}")
             state.chat_history.append({"role": "assistant", "content": opening})
+            print("[SYSTEM] A Vow is required to begin your journey.\n")
         else:
-            print("\n📝 (No opening scene—check API key or use a move to start.)\n")
+            # Fallback to the simpler opening if the oracle-based one fails
+            opening = traced_opening_scene(gm, hero.name)
+            if opening:
+                print(f"\n📝 {opening}\n")
+                state.log_history.append(f"Opening Scene: {opening}")
+                state.chat_history.append({"role": "assistant", "content": opening})
+                print("[SYSTEM] A Vow is required to begin your journey.\n")
+            else:
+                print("\n📝 (No opening scene—check API key or use a move to start.)\n")
 
         # 2. Main Loop
         last_snapshot = None  # Single-depth undo: snapshot taken before each dice roll
+        pushback_count = 0  # Escalating consequences for repeated absurd inputs
 
         while True:
             user_input = input(f"\n[{hero.name}] > ")
@@ -744,19 +1050,35 @@ def run_game():
             # Help command
             if user_input.lower() in ["help", "?"]:
                 print("\n   Available commands:")
-                print("   status / tracks   — Show character stats, conditions, and progress tracks")
-                print("   undo              — Revert the last dice roll and its effects")
-                print("   oracle            — List available oracle tables and commands")
-                print("   oracle <table>    — Roll on an oracle table (e.g. 'oracle action')")
-                print("   oracle ask [odds] — Ask a yes/no question (likely, 50/50, unlikely, etc.)")
+                print(
+                    "   status / tracks   — Show character stats, conditions, and progress tracks"
+                )
+                print(
+                    "   undo              — Revert the last dice roll and its effects"
+                )
+                print(
+                    "   oracle            — List available oracle tables and commands"
+                )
+                print(
+                    "   oracle <table>    — Roll on an oracle table (e.g. 'oracle action')"
+                )
+                print(
+                    "   oracle ask [odds] — Ask a yes/no question (likely, 50/50, unlikely, etc.)"
+                )
                 print("   oracle ptp        — Roll on Pay the Price table")
-                print("   rules <keyword>   — Search moves by keyword (e.g. 'rules danger')")
+                print(
+                    "   rules <keyword>   — Search moves by keyword (e.g. 'rules danger')"
+                )
                 print("   advance           — Spend XP to gain or upgrade assets")
-                print("   milestone         — Mark progress on a vow (Reach a Milestone)")
+                print(
+                    "   milestone         — Mark progress on a vow (Reach a Milestone)"
+                )
                 print("   forsake           — Abandon a sworn vow (Forsake Your Vow)")
                 print("   help / ?          — Show this help message")
                 print("   quit / exit       — End the session")
-                print("\n   Anything else is sent to the GM as a player action or dialogue.")
+                print(
+                    "\n   Anything else is sent to the GM as a player action or dialogue."
+                )
                 continue
 
             # Undo last move
@@ -777,13 +1099,17 @@ def run_game():
                 mom_max = state.effective_momentum_max
                 print(f"   ⚡ Momentum: {state.get_stat('momentum')} (max: {mom_max})")
                 print(f"   🤝 Bonds: {state.character.bonds // 4}/10")
-                print(f"   🌟 XP: {state.character.xp_earned} earned / {state.character.xp_spent} spent")
+                print(
+                    f"   🌟 XP: {state.character.xp_earned} earned / {state.character.xp_spent} spent"
+                )
                 if state.character.debilities:
                     conditions = ", ".join(c.value for c in state.character.debilities)
                     print(f"   🩹 Conditions: {conditions} (momentum max: {mom_max})")
                 if state.character.assets:
                     for a in state.character.assets:
-                        health_str = f" (Health: {a.health}/5)" if a.health is not None else ""
+                        health_str = (
+                            f" (Health: {a.health}/5)" if a.health is not None else ""
+                        )
                         print(f"   🛡️  {a.name} ({a.category}){health_str}")
                 for ttype, track in state.progress_tracks.items():
                     print(f"   📌 {track.name}: {track.progress_display}")
@@ -814,13 +1140,21 @@ def run_game():
                     )
                 elif len(parts) < 2:
                     # List available tables + oracle commands
-                    tables = sorted(rulebook.oracles_index.keys()) if rulebook.oracles_index else []
+                    tables = (
+                        sorted(rulebook.oracles_index.keys())
+                        if rulebook.oracles_index
+                        else []
+                    )
                     if tables:
                         print(f"   🎲 Available oracle tables: {', '.join(tables)}")
                     print("   Usage:")
                     print("     oracle <table>             — Roll on an oracle table")
-                    print("     oracle ask [likelihood]    — Yes/no question (almost_certain/likely/50/50/unlikely/small_chance)")
-                    print("     oracle ptp                 — Roll on Pay the Price table")
+                    print(
+                        "     oracle ask [likelihood]    — Yes/no question (almost_certain/likely/50/50/unlikely/small_chance)"
+                    )
+                    print(
+                        "     oracle ptp                 — Roll on Pay the Price table"
+                    )
                 else:
                     table_name = parts[1].strip()
                     table = rulebook.get_oracle_table(table_name)
@@ -847,7 +1181,9 @@ def run_game():
             # Advance: spend XP to gain or upgrade assets
             if user_input.lower().startswith("advance"):
                 xp_avail = state.character.xp_earned - state.character.xp_spent
-                print(f"   🌟 XP available: {xp_avail} ({state.character.xp_earned} earned, {state.character.xp_spent} spent)")
+                print(
+                    f"   🌟 XP available: {xp_avail} ({state.character.xp_earned} earned, {state.character.xp_spent} spent)"
+                )
                 print("   • Spend 3 XP to add a new asset")
                 print("   • Spend 2 XP to upgrade an existing asset")
                 parts = user_input.split(maxsplit=2)
@@ -921,7 +1257,9 @@ def run_game():
                 # List vows
                 vow_items = list(vow_tracks.items())
                 for i, (key, track) in enumerate(vow_items):
-                    print(f"   [{i}] {track.name} ({track.rank.value}): {track.progress_display}")
+                    print(
+                        f"   [{i}] {track.name} ({track.rank.value}): {track.progress_display}"
+                    )
                 if len(vow_items) == 1:
                     pick = 0
                 else:
@@ -951,7 +1289,9 @@ def run_game():
                     # Trigger endure_stress if spirit decreased
                     spirit_after = state.get_stat("spirit")
                     if spirit_after < spirit_before:
-                        suffer_msgs = process_suffer_chain("endure_stress", state, mechanics)
+                        suffer_msgs = process_suffer_chain(
+                            "endure_stress", state, mechanics
+                        )
                         for msg in suffer_msgs:
                             print(f"   {msg}")
                     # Check conditions
@@ -966,15 +1306,78 @@ def run_game():
             print("   🔍 GM is thinking...", end="\r")
             turn = process_turn(gm, user_input, state, rulebook, hero)
 
+            # ── Pushback: absurd/tonally-wrong input
+            # META consequence — no Endure Stress save.  Direct damage.
+            if turn["type"] == "pushback":
+                pushback_count += 1
+                reply = turn["reply"] or ""
+                print(f"\n🗣️  GM: {reply}")
+                if pushback_count >= 3:
+                    state.update_resource("spirit", -2)
+                    state.update_resource("momentum", -1)
+                    print(
+                        f"   💀 The weight of your foolishness bears down. "
+                        f"Spirit -2 → {state.get_stat('spirit')}, "
+                        f"Momentum -1 → {state.get_stat('momentum')}"
+                    )
+                elif pushback_count >= 2:
+                    state.update_resource("spirit", -1)
+                    print(
+                        f"   ⚠️  A hollow feeling gnaws at your resolve. "
+                        f"Spirit -1 → {state.get_stat('spirit')}"
+                    )
+                else:
+                    state.update_resource("spirit", -1)
+                    print(
+                        f"   ⚠️  The fiction resists. "
+                        f"Spirit -1 → {state.get_stat('spirit')}"
+                    )
+                # Direct condition marking at spirit 0 (no saving throw)
+                if state.get_stat("spirit") == 0:
+                    debils = state.character.debilities
+                    if Condition.SHAKEN not in debils:
+                        debils.add(Condition.SHAKEN)
+                        print("   💔 Marked: Shaken")
+                    elif Condition.CORRUPTED not in debils:
+                        debils.add(Condition.CORRUPTED)
+                        print("   🖤 Marked: Corrupted")
+                    else:
+                        print("   💀 Shaken & Corrupted at spirit 0 — Face Desolation!")
+                        desolation_msgs = process_suffer_chain(
+                            "face_desolation", state, mechanics
+                        )
+                        for msg in desolation_msgs:
+                            print(f"   {msg}")
+                        if is_game_over(desolation_msgs):
+                            print(
+                                "\n   ☠️  Your story ends here. The darkness claims you."
+                            )
+                            print("   ** GAME OVER **\n")
+                            logger.log_narrative(user_input, reply)
+                            get_client().flush()
+                            return
+                state.chat_history.append({"role": "assistant", "content": reply})
+                state.log_history.append(f"Pushback: {user_input}")
+                logger.log_narrative(user_input, reply)
+                continue
+
+            # ── Legitimate narrative
             if turn["type"] == "narrative":
+                # Narrative alone doesn't prove engagement — only decay
+                # the counter by 1. Real moves (below) fully reset it.
+                pushback_count = max(0, pushback_count - 1)
                 reply = turn["reply"]
                 if reply:
                     print(f"\n🗣️  GM: {reply}")
                     state.chat_history.append({"role": "assistant", "content": reply})
+                    state.log_history.append(f"Narrative: {user_input}")
                 else:
                     print("🗣️  GM: (No response—check API key.)")
                 logger.log_narrative(user_input, reply)
                 continue
+
+            # ── Move triggered — reset pushback counter
+            pushback_count = 0
 
             # B. Handle special no-roll moves that can be LLM-classified
             move_id = turn["move_id"]
@@ -1002,9 +1405,7 @@ def run_game():
                     print("   ⚠️  No active vows to forsake.")
                     continue
                 # Pick the vow with the highest progress (most invested)
-                best_key = max(
-                    vow_tracks, key=lambda k: vow_tracks[k].progress_score
-                )
+                best_key = max(vow_tracks, key=lambda k: vow_tracks[k].progress_score)
                 vow = vow_tracks[best_key]
                 spirit_cost = FORSAKE_VOW_SPIRIT_COST.get(vow.rank, 2)
                 confirm = input(
@@ -1021,7 +1422,9 @@ def run_game():
                 print(f"   🧠 Spirit -{spirit_cost} → {new_spirit}")
                 spirit_after = state.get_stat("spirit")
                 if spirit_after < spirit_before:
-                    suffer_msgs = process_suffer_chain("endure_stress", state, mechanics)
+                    suffer_msgs = process_suffer_chain(
+                        "endure_stress", state, mechanics
+                    )
                     for msg in suffer_msgs:
                         print(f"   {msg}")
                 condition_msgs = state.check_and_apply_conditions()
@@ -1036,9 +1439,7 @@ def run_game():
             # For progress rolls, show the progress score instead of stat
             if move_id == "write_your_epilogue":
                 bonds_score = state.character.bonds // 4
-                print(
-                    f"   🎯 Progress Roll: bonds {bonds_score}/10 vs 2d10"
-                )
+                print(f"   🎯 Progress Roll: bonds {bonds_score}/10 vs 2d10")
             elif move_id in gm.PROGRESS_ROLL_MOVES:
                 track_type = gm.PROGRESS_ROLL_MOVES[move_id]
                 best = state.find_best_track(track_type)
@@ -1054,8 +1455,8 @@ def run_game():
                 print(
                     f"   🎲 Proposal: Roll +{proposal.stat_to_roll.upper()} ({proposal.base_value})"
                 )
+                print(f"      Reasoning: {proposal.reasoning}")
                 print(f"   📊 Risk: {proposal.risk_level}")
-                print(f"   💬 {proposal.reasoning}")
 
             confirm = input("      Proceed? [Y/n] > ")
             if confirm.lower() == "n":
@@ -1080,6 +1481,10 @@ def run_game():
             # E. Handle progress effects (track creation, marking, resolution)
             progress_msgs = handle_progress_effects(move_id, result, state, gm)
 
+            # E1b. Apply critical match effects (extra progress / regression)
+            critical_msgs = apply_critical_progress_effects(move_id, result, state, gm)
+            progress_msgs.extend(critical_msgs)
+
             # E2. Trigger suffer moves if resources decreased
             suffer_msgs = []
             health_after = state.get_stat("health")
@@ -1100,7 +1505,10 @@ def run_game():
                 )
             # Face a Setback: momentum overflow at -6
             momentum_delta = result.resource_updates.get("momentum", 0)
-            if momentum_before + momentum_delta < -6 and state.get_stat("momentum") == -6:
+            if (
+                momentum_before + momentum_delta < -6
+                and state.get_stat("momentum") == -6
+            ):
                 suffer_msgs.extend(
                     process_suffer_chain("face_a_setback", state, mechanics)
                 )
@@ -1121,6 +1529,11 @@ def run_game():
                 suffer_msgs.extend(
                     process_suffer_chain("companion_endure_harm", state, mechanics)
                 )
+
+            # E2b. Pay the Price — automatic on misses for non-combat moves
+            ptp_msgs = apply_pay_the_price(move_id, result, state, mechanics)
+            if ptp_msgs:
+                suffer_msgs.extend(ptp_msgs)
 
             # E3. Check for new conditions (debilities) — safety net after all changes
             condition_msgs = state.check_and_apply_conditions()
@@ -1144,6 +1557,13 @@ def run_game():
             state.log_history.append(f"Action: {user_input} -> {result.outcome.value}")
             state.chat_history.append({"role": "assistant", "content": story})
             logger.log_turn(user_input, proposal, result, story)
+
+            # Check for game-over (Face Death / Face Desolation miss)
+            if is_game_over(suffer_msgs):
+                print("\n   ☠️  Your story ends here. The darkness claims you.")
+                print("   ** GAME OVER **\n")
+                get_client().flush()
+                return
 
     # Flush all pending Langfuse traces before exiting
     get_client().flush()

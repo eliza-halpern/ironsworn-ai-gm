@@ -110,21 +110,35 @@ class IronswornMechanics(IMechanics):
 
         # 5. Calculate Resource Updates (Hardcoded defaults for now)
         # In a full game, these would be looked up from the move context.
+        # Critical outcomes (matches) get amplified momentum swings.
         resource_updates = {}
-        if outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE):
-            # Typical consequence: Pay the Price (often -Health, -Spirit, or -Momentum)
-            # For this PoC, we just flag a momentum burn
+        if outcome == OutcomeType.CRITICAL_FAILURE:
+            # Complication: harsher momentum penalty than a normal miss
+            resource_updates["momentum"] = -2
+        elif outcome == OutcomeType.FAILURE:
             resource_updates["momentum"] = -1
-        elif outcome in (OutcomeType.SUCCESS, OutcomeType.CRITICAL_SUCCESS):
-            # Typical reward: +Momentum
+        elif outcome == OutcomeType.CRITICAL_SUCCESS:
+            # Opportunity: extra momentum reward beyond a normal strong hit
+            resource_updates["momentum"] = 3
+        elif outcome == OutcomeType.SUCCESS:
             resource_updates["momentum"] = 2
 
         # 6. Build narrative cues for the storyteller LLM
         narrative_cues: List[str] = []
         if match_trigger:
-            if outcome in (OutcomeType.CRITICAL_SUCCESS, OutcomeType.SUCCESS, OutcomeType.PARTIAL):
+            if outcome == OutcomeType.CRITICAL_SUCCESS:
+                narrative_cues.append(
+                    "CRITICAL MATCH on a hit -- opportunity! Something unexpectedly favorable happens. "
+                    "The hero gains a significant mechanical advantage: bonus momentum and extra progress."
+                )
+            elif outcome in (OutcomeType.SUCCESS, OutcomeType.PARTIAL):
                 narrative_cues.append(
                     "MATCH on a hit -- opportunity! Something unexpectedly favorable happens."
+                )
+            elif outcome == OutcomeType.CRITICAL_FAILURE:
+                narrative_cues.append(
+                    "CRITICAL MATCH on a miss -- complication! Something goes catastrophically wrong. "
+                    "The hero suffers amplified consequences: extra momentum loss, doubled harm, and lost progress."
                 )
             else:
                 narrative_cues.append(
@@ -185,9 +199,19 @@ class IronswornMechanics(IMechanics):
         # Build narrative cues
         narrative_cues: List[str] = []
         if match_trigger:
-            if outcome in (OutcomeType.CRITICAL_SUCCESS, OutcomeType.SUCCESS, OutcomeType.PARTIAL):
+            if outcome == OutcomeType.CRITICAL_SUCCESS:
+                narrative_cues.append(
+                    "CRITICAL MATCH on a hit -- opportunity! Something unexpectedly favorable happens. "
+                    "The hero gains a significant mechanical advantage: bonus momentum and extra progress."
+                )
+            elif outcome in (OutcomeType.SUCCESS, OutcomeType.PARTIAL):
                 narrative_cues.append(
                     "MATCH on a hit -- opportunity! Something unexpectedly favorable happens."
+                )
+            elif outcome == OutcomeType.CRITICAL_FAILURE:
+                narrative_cues.append(
+                    "CRITICAL MATCH on a miss -- complication! Something goes catastrophically wrong. "
+                    "The hero suffers amplified consequences: extra momentum loss, doubled harm, and lost progress."
                 )
             else:
                 narrative_cues.append(
