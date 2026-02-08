@@ -1,7 +1,8 @@
 import os
 import json
 from typing import List, Optional, Dict
-from openai import OpenAI
+from langfuse.openai import OpenAI
+from langfuse import observe
 
 # Import our Architecture
 from core_architecture import (
@@ -19,9 +20,16 @@ MAX_CHAT_MESSAGES = 20
 
 
 class IronswornGMAgent(IGameMaster):
-    def __init__(self, model_name="gpt-4o"):
+    def __init__(self, model_name="gpt-4o", rulebook=None, mechanics=None):
         self.client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
         self.model_name = model_name
+        self.rulebook = rulebook    # IRulebook — for move text and outcomes
+        self.mechanics = mechanics  # IMechanics — for calculate_odds
+
+        # Tracks the current move context across the pipeline steps.
+        # Set in propose_action, consumed in narrate_outcome.
+        self._current_move_text = ""
+        self._current_move_outcomes = {}
 
         # HARDCODED KNOWLEDGE (The "Control Group" constraints)
         # In Phase 2, the AI will figure this out by reading the PDF.
@@ -49,6 +57,7 @@ class IronswornGMAgent(IGameMaster):
             return []
         return chat_history[-MAX_CHAT_MESSAGES:]
 
+    @observe(name="perceive_intent")
     def perceive_intent(
         self,
         user_input: str,
@@ -99,10 +108,12 @@ class IronswornGMAgent(IGameMaster):
         move_id = response.choices[0].message.content.strip().lower()
         return move_id
 
+    @observe(name="propose_action")
     def propose_action(self, move_id: str, state: IGameState) -> ActionProposal:
         """
         Step 2: Build the Proposal.
         In Phase 1, we use Python logic to pick the best stat (the "Expert System" approach).
+        Also looks up the actual move text from the rulebook and calculates odds.
         """
         possible_stats = self.move_mappings.get(move_id, [])
 
@@ -126,22 +137,57 @@ class IronswornGMAgent(IGameMaster):
         adds = 0
         # Example: If using a bow and have "Archer", add +1 (Placeholder for logic)
 
+        # --- Rulebook lookup ---
+        move_text = ""
+        if self.rulebook:
+            move_text = self.rulebook.get_move_text(move_id)
+            self._current_move_outcomes = self.rulebook.get_move_outcomes(move_id)
+            self._current_move_text = self.rulebook.get_move_full_text(move_id)
+
+        # --- Odds calculation ---
+        risk_level = "Standard"
+        odds_summary = ""
+        if self.mechanics:
+            odds = self.mechanics.calculate_odds(best_val, adds)
+            hit_pct = odds.get("Success", 0) + odds.get("Critical Success", 0)
+            partial_pct = odds.get("Partial Success", 0)
+            miss_pct = odds.get("Failure", 0) + odds.get("Critical Failure", 0)
+            odds_summary = (
+                f"Strong Hit {hit_pct:.0%} / Weak Hit {partial_pct:.0%} / Miss {miss_pct:.0%}"
+            )
+            # Classify risk from probability
+            total_success = hit_pct + partial_pct
+            if total_success >= 0.75:
+                risk_level = f"Favorable ({odds_summary})"
+            elif total_success >= 0.50:
+                risk_level = f"Risky ({odds_summary})"
+            else:
+                risk_level = f"Dangerous ({odds_summary})"
+
+        reasoning = f"Auto-selected highest stat ({best_stat}) for {move_id}."
+        if move_text:
+            reasoning += f"\nMove trigger: {move_text}"
+        if odds_summary:
+            reasoning += f"\nOdds: {odds_summary}"
+
         return ActionProposal(
             move_id=move_id,
             move_name=move_id.replace("_", " ").title(),
             stat_to_roll=best_stat,
             base_value=best_val,
             adds=adds,
-            risk_level="Standard",  # Placeholder
-            reasoning=f"Auto-selected highest stat ({best_stat}) for {move_id}.",
+            risk_level=risk_level,
+            reasoning=reasoning,
         )
 
+    @observe(name="execute_turn")
     def execute_turn(
         self, proposal: ActionProposal, mechanics: IMechanics
     ) -> ResolutionResult:
         """Step 3: Just call the mechanics engine."""
         return mechanics.resolve_action(proposal)
 
+    @observe(name="narrate_outcome")
     def narrate_outcome(
         self,
         resolution: ResolutionResult,
@@ -150,19 +196,44 @@ class IronswornGMAgent(IGameMaster):
     ) -> str:
         """
         Step 4: The Storyteller. Uses chat_history so narration stays consistent with the scene.
+        Injects the actual Ironsworn move outcome text (set during propose_action) so the
+        LLM knows the specific mechanical consequences for this move.
         """
         outcome_desc = resolution.outcome.value
         match_desc = "CRITICAL MATCH!" if resolution.match_trigger else ""
+
+        # Map the outcome to the rulebook tier
+        outcome_to_tier = {
+            "Success": "strong_hit",
+            "Critical Success": "strong_hit",
+            "Partial Success": "weak_hit",
+            "Failure": "miss",
+            "Critical Failure": "miss",
+        }
+        tier_key = outcome_to_tier.get(outcome_desc, "miss")
+        move_outcome_text = self._current_move_outcomes.get(tier_key, "")
+
+        # Build the outcome guidance: use rulebook text if available, fall back to generic
+        if move_outcome_text:
+            outcome_guidance = (
+                f"THE RULEBOOK SAYS for this outcome:\n{move_outcome_text}\n\n"
+                "Honor the above mechanical consequences in your narration. "
+                "If it says 'choose one', pick the most narratively interesting option."
+            )
+        else:
+            outcome_guidance = (
+                "You MUST honor the mechanical result:\n"
+                "- Strong Hit: Clear success. They get what they wanted and more.\n"
+                "- Weak Hit: They succeed, BUT with a cost, complication, or hard choice.\n"
+                "- Miss: They FAIL. Things get worse. New danger, loss, or setback."
+            )
 
         system_prompt = (
             "You are a gritty, low-fantasy storyteller for Ironsworn.\n\n"
             f"THE DICE HAVE SPOKEN — the result is: **{outcome_desc}**. {match_desc}\n"
             f"Dice: Action({resolution.rolls[0].value}) vs Challenge({resolution.rolls[1].value}, {resolution.rolls[2].value})\n\n"
-            "You MUST honor the mechanical result:\n"
-            "- Strong Hit: Clear success. They get what they wanted and more.\n"
-            "- Weak Hit: They succeed, BUT with a cost, complication, or hard choice.\n"
-            "- Miss: They FAIL. Things get worse. New danger, loss, or setback.\n"
-            "- Match: Something dramatic and unexpected (Opportunity on hit, Twist on miss).\n\n"
+            f"{outcome_guidance}\n\n"
+            "If it's a Match, something dramatic and unexpected happens (Opportunity on hit, Twist on miss).\n\n"
             "WRITING RULES:\n"
             "- 2–4 sentences MAX. Short and punchy, not a wall of text.\n"
             "- Include NPC dialogue where appropriate — use quotation marks.\n"
@@ -193,6 +264,7 @@ class IronswornGMAgent(IGameMaster):
 
         return response.choices[0].message.content.strip()
 
+    @observe(name="deliver_opening_scene")
     def deliver_opening_scene(self, hero_name: str) -> Optional[str]:
         """
         Produce a short opening scene so the user has context before their first action.
@@ -223,6 +295,7 @@ class IronswornGMAgent(IGameMaster):
         except Exception:
             return None
 
+    @observe(name="respond_narrative")
     def respond_narrative(
         self,
         user_input: str,

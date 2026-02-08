@@ -11,6 +11,8 @@ class IronswornRulebook(IRulebook):
         self.data = self._load_data()
 
         self.moves_index = self._build_move_index()
+        self.outcomes_index: Dict[str, Dict[str, str]] = self._build_outcomes_index()
+        self.full_text_index: Dict[str, str] = self._build_full_text_index()
         self.oracles_index = self._build_oracle_index()
 
     def _load_data(self):
@@ -57,6 +59,51 @@ class IronswornRulebook(IRulebook):
 
         return index
 
+    def _build_outcomes_index(self) -> Dict[str, Dict[str, str]]:
+        """
+        Builds a {'move_key': {'strong_hit': '...', 'weak_hit': '...', 'miss': '...'}}
+        index from the Datasworn 'outcomes' field on each move.
+        """
+        index: Dict[str, Dict[str, str]] = {}
+        if not self.data:
+            return index
+        try:
+            categories = self.data.get("moves", {})
+            for cat_key, category in categories.items():
+                for move_key, move_data in category.get("contents", {}).items():
+                    outcomes_raw = move_data.get("outcomes") or {}
+                    outcomes = {}
+                    for tier in ("strong_hit", "weak_hit", "miss"):
+                        tier_data = outcomes_raw.get(tier) or {}
+                        outcomes[tier] = tier_data.get("text", "")
+                    index[move_key] = outcomes
+                    name = move_data.get("name", "")
+                    if name:
+                        index[name.lower().replace(" ", "_")] = outcomes
+        except Exception as e:
+            print(f"❌ Error indexing outcomes: {e}")
+        return index
+
+    def _build_full_text_index(self) -> Dict[str, str]:
+        """
+        Builds a {'move_key': 'full_text'} index from the Datasworn 'text' field.
+        """
+        index: Dict[str, str] = {}
+        if not self.data:
+            return index
+        try:
+            categories = self.data.get("moves", {})
+            for cat_key, category in categories.items():
+                for move_key, move_data in category.get("contents", {}).items():
+                    full_text = move_data.get("text", "")
+                    index[move_key] = full_text
+                    name = move_data.get("name", "")
+                    if name:
+                        index[name.lower().replace(" ", "_")] = full_text
+        except Exception as e:
+            print(f"❌ Error indexing full text: {e}")
+        return index
+
     def _build_oracle_index(self) -> Dict[str, List[str]]:
         """
         Flattens Oracle tables into simple lists of strings.
@@ -91,10 +138,26 @@ class IronswornRulebook(IRulebook):
     # --- THE INTERFACE IMPLEMENTATION ---
 
     def get_move_text(self, move_id: str) -> str:
-        """Returns the text of a move, or a placeholder if missing."""
-        # Normalize input (handle "Face Danger" vs "face_danger")
+        """Returns the trigger text of a move, or a placeholder if missing."""
         key = move_id.lower().replace(" ", "_")
         return self.moves_index.get(key, f"Move '{move_id}' not found in Datasworn.")
+
+    def get_move_full_text(self, move_id: str) -> str:
+        """Returns the full text of a move (trigger + outcomes), or a placeholder."""
+        key = move_id.lower().replace(" ", "_")
+        return self.full_text_index.get(key, f"Move '{move_id}' not found in Datasworn.")
+
+    def get_move_outcomes(self, move_id: str) -> Dict[str, str]:
+        """
+        Returns structured outcome text for a move:
+        {'strong_hit': '...', 'weak_hit': '...', 'miss': '...'}.
+        """
+        key = move_id.lower().replace(" ", "_")
+        return self.outcomes_index.get(key, {
+            "strong_hit": "Strong hit.",
+            "weak_hit": "Weak hit.",
+            "miss": "Miss.",
+        })
 
     def get_oracle_table(self, table_name: str) -> List[str]:
         """Returns the list of outcomes for a table."""
