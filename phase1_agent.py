@@ -126,8 +126,13 @@ class IronswornGMAgent(IGameMaster):
             "  forge_a_bond — deepening a relationship with a person or community\n"
             "  swear_an_iron_vow — making a sacred oath\n"
             "  fulfill_your_vow — completing a sworn vow (only when progress is high)\n\n"
-            "When in doubt, prefer 'narrative_only'. Let the fiction breathe.\n"
-            "Output ONLY the move_id string (e.g., 'face_danger') or 'narrative_only'. No punctuation."
+            "When in doubt, prefer 'narrative_only'. Let the fiction breathe.\n\n"
+            "RESPOND WITH EXACTLY ONE MOVE ID FROM THE LIST ABOVE, OR 'narrative_only'.\n"
+            "Do NOT write a story, sentence, or explanation. Output a single token like: strike\n"
+            "VALID OUTPUTS: face_danger, secure_an_advantage, gather_information, "
+            "enter_the_fray, strike, clash, end_the_fight, battle, compel, sojourn, "
+            "heal, resupply, make_camp, undertake_a_journey, reach_your_destination, "
+            "forge_a_bond, swear_an_iron_vow, fulfill_your_vow, narrative_only"
         )
         recent = self._recent_chat(chat_history)
         messages = [
@@ -139,11 +144,24 @@ class IronswornGMAgent(IGameMaster):
         response = self.client.chat.completions.create(
             model=self.model_name,
             messages=messages,
-            temperature=0.1,  # Strict classification
+            temperature=0.0,  # Deterministic classification
+            max_tokens=20,    # Prevent narrative generation — move IDs are short
         )
 
-        move_id = response.choices[0].message.content.strip().lower()
-        return move_id
+        raw = response.choices[0].message.content.strip().lower()
+
+        # Validate: if the LLM returned something other than a known move_id,
+        # extract any known move_id from the response, or fall back to narrative_only.
+        if raw in self.move_mappings or raw == "narrative_only":
+            return raw
+
+        # Fuzzy recovery: check if a known move_id appears in the response
+        for known_move in self.move_mappings:
+            if known_move in raw:
+                return known_move
+
+        # If we can't identify a valid move, treat as narrative
+        return "narrative_only"
 
     @observe(name="propose_action")
     def propose_action(self, move_id: str, state: IGameState) -> ActionProposal:
@@ -276,7 +294,11 @@ class IronswornGMAgent(IGameMaster):
             "- Include NPC dialogue where appropriate — use quotation marks.\n"
             "- Show, don't tell. Concrete sensory details, not summaries.\n"
             "- Stay consistent with the scene and characters from the conversation.\n"
-            "- Do NOT contradict the dice. A Miss is a Miss — no hidden successes."
+            "- Do NOT contradict the dice. A Miss is a Miss — no hidden successes.\n"
+            "- NEVER declare the enemy defeated, killed, or the fight over — "
+            "only the 'End the Fight' move can resolve a combat.\n"
+            "- NEVER narrate resource changes (momentum, health, etc.) "
+            "that aren't in the mechanical result — the code handles that."
         )
 
         log_context = "\n".join(context[-3:])
@@ -351,11 +373,16 @@ class IronswornGMAgent(IGameMaster):
                 "- Use NPC dialogue with quotation marks when someone would speak.\n"
                 "- Describe what the character sees, hears, or feels — concrete details.\n"
                 "- Stay consistent with the scene and characters from the conversation.\n\n"
-                "STRICT RULES—you must NOT:\n"
+                "STRICT RULES—you MUST NOT:\n"
                 "- Mention dice, stats, moves, or any game mechanics.\n"
                 "- Resolve an action or declare success/failure.\n"
-                "- Use the words: roll, move, stat, hit, miss, succeed, fail.\n"
-                "Pure fiction only. No mechanics."
+                "- Narrate the outcome of ANY attack, fight, or dangerous action.\n"
+                "- Describe enemies being defeated, killed, injured, or fleeing.\n"
+                "- Describe the character dealing damage, landing blows, or winning.\n"
+                "- Use the words: roll, move, stat, hit, miss, succeed, fail.\n\n"
+                "If the player describes attacking or fighting, describe ONLY the setup,\n"
+                "NOT the result. The dice decide what happens — never narrate outcomes.\n"
+                "Pure fiction only. No mechanics. No action resolution."
             )
             recent = self._recent_chat(chat_history)
             messages = [

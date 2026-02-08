@@ -38,8 +38,61 @@ def process_turn(gm, user_input, state, rulebook, hero):
     Top-level trace for intent classification + narrative/proposal.
     Returns a dict describing what happened so the main loop can handle I/O.
     """
+    # --- Combat-context guard ---
+    # If there's an active combat track, inject context so the LLM knows.
+    combat_track = state.get_track("combat")
+    enriched_input = user_input
+    if combat_track:
+        progress = combat_track.progress_score
+        if progress >= 8:
+            combat_hint = (
+                f"[CONTEXT: Active combat — progress {progress}/10 (HIGH). "
+                f"The foe is badly wounded. If the player expresses ANY intent to "
+                f"finish, end, or deliver a decisive blow, classify as 'end_the_fight'. "
+                f"Otherwise use strike/clash.]"
+            )
+        else:
+            combat_hint = (
+                f"[CONTEXT: Active combat — progress {progress}/10. "
+                f"Combat actions MUST trigger a move (strike, clash, end_the_fight). "
+                f"Use end_the_fight ONLY if the player explicitly wants to finish the fight.]"
+            )
+        enriched_input = f"{combat_hint}\nPlayer: {user_input}"
+
     # Step 1: Classify
-    move_id = gm.perceive_intent(user_input, rulebook, state.chat_history)
+    move_id = gm.perceive_intent(enriched_input, rulebook, state.chat_history)
+
+    # --- Post-classification combat overrides ---
+    if combat_track:
+        lower_input = user_input.lower()
+        progress = combat_track.progress_score
+
+        # "Finish" intent keywords → end_the_fight (deterministic override)
+        finish_keywords = [
+            "finish", "end the fight", "end this", "killing blow",
+            "deliver the final", "final strike", "end him", "end her",
+            "end them", "finish him", "finish her", "finish them",
+            "put down", "put an end", "coup de grace", "decisive",
+            "finish off", "finish this",
+        ]
+        if any(kw in lower_input for kw in finish_keywords):
+            move_id = "end_the_fight"
+
+        # Auto-promote to end_the_fight when progress is maxed
+        # and any combat action is attempted (progress 10/10 = fight should end)
+        elif progress >= 10 and move_id == "strike":
+            move_id = "end_the_fight"
+
+        # Fallback: if LLM returned narrative_only during combat but
+        # the input clearly describes an attack, override to strike.
+        elif move_id == "narrative_only":
+            combat_keywords = [
+                "attack", "strike", "hit", "swing", "slash", "stab", "fight",
+                "blade", "sword", "weapon", "kill", "slay", "cut", "charge",
+                "lunge", "thrust", "punch", "shoot", "arrow", "blow",
+            ]
+            if any(kw in lower_input for kw in combat_keywords):
+                move_id = "strike"
 
     # Record user message NOW so all subsequent calls see it
     state.chat_history.append({"role": "user", "content": user_input})
@@ -112,7 +165,13 @@ def handle_progress_effects(move_id, result, state, gm):
             state.set_track("combat", track)
             messages.append(f"⚔️  Combat started: {track.name} ({track.rank.value})")
         if is_strong:
+            # Strong hit: take +2 momentum AND initiative
             result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 2
+            messages.append("   ✓ Strong hit: +2 momentum, you have initiative")
+        elif outcome == "Partial Success":
+            # Weak hit: choose one — we auto-pick +2 momentum (more trackable than "initiative")
+            result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 2
+            messages.append("   ✓ Weak hit: chose +2 momentum (Bolster your position)")
         messages.append(f"   {state.get_track('combat').progress_display}")
 
     elif move_id == "undertake_a_journey":
@@ -145,6 +204,17 @@ def handle_progress_effects(move_id, result, state, gm):
                 f"📌 Marked {boxes_added} progress on {track.name}: "
                 f"{track.progress_display}"
             )
+            # Hint to the player when progress is high enough to attempt resolution
+            if track.progress_score >= 8:
+                resolve_move_name = {
+                    "combat": "End the Fight",
+                    "journey": "Reach Your Destination",
+                    "vow": "Fulfill Your Vow",
+                }.get(track_type, "resolve")
+                messages.append(
+                    f"   💡 Progress is high ({track.progress_score}/10) — "
+                    f"you can try to {resolve_move_name}!"
+                )
         else:
             # Auto-create combat track on first Strike/Clash if none exists
             if track_type == "combat":
