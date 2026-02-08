@@ -1,5 +1,5 @@
 import random
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Any
 from core_architecture import (
     IMechanics,
     ResolutionResult,
@@ -8,8 +8,55 @@ from core_architecture import (
     ActionProposal,
 )
 
+# Default Ask the Oracle likelihood thresholds (d100, roll <= threshold = "yes").
+# Used as fallback when no rulebook is provided.
+ORACLE_LIKELIHOODS = {
+    "almost_certain": 90,
+    "likely": 75,
+    "fifty_fifty": 50,
+    "50/50": 50,
+    "unlikely": 25,
+    "small_chance": 10,
+}
+
+# Default Pay the Price table (d100). Used as fallback when no rulebook is provided.
+_DEFAULT_PAY_THE_PRICE_TABLE = [
+    (1, 2, "Roll again and apply that result but make it worse."),
+    (3, 5, "A person or community you trusted loses faith in you, or acts against you."),
+    (6, 9, "A person or community you care about is exposed to danger."),
+    (10, 16, "You are separated from something or someone."),
+    (17, 23, "Your action has an unintended effect."),
+    (24, 32, "Something of value is lost or destroyed."),
+    (33, 41, "The current situation worsens."),
+    (42, 50, "A new danger or foe is revealed."),
+    (51, 59, "It causes a delay or puts you at a disadvantage."),
+    (60, 68, "It is harmful."),
+    (69, 76, "It is stressful."),
+    (77, 85, "A surprising development complicates your quest."),
+    (86, 90, "It wastes resources."),
+    (91, 94, "It forces you to act against your best intentions."),
+    (95, 98, "A friend, companion, or ally is put in harm's way (or you are, if alone)."),
+    (99, 100, "Roll twice more on this table. Both results occur. If they are the same result, make it worse."),
+]
+
 
 class IronswornMechanics(IMechanics):
+    def __init__(self, rulebook=None):
+        """
+        Optionally accepts a rulebook to load tables from ironsworn.json
+        instead of using hardcoded fallbacks.
+        """
+        if rulebook and hasattr(rulebook, "get_pay_the_price_table"):
+            self._pay_the_price_table = rulebook.get_pay_the_price_table()
+        else:
+            self._pay_the_price_table = _DEFAULT_PAY_THE_PRICE_TABLE
+
+        if rulebook and hasattr(rulebook, "get_oracle_likelihoods"):
+            loaded = rulebook.get_oracle_likelihoods()
+            # Merge with defaults so "50/50" alias works alongside "fifty_fifty"
+            self._oracle_likelihoods = {**ORACLE_LIKELIHOODS, **loaded}
+        else:
+            self._oracle_likelihoods = ORACLE_LIKELIHOODS
     def resolve_action(
         self, proposal: ActionProposal, manual_dice: Optional[List[int]] = None
     ) -> ResolutionResult:
@@ -238,3 +285,41 @@ class IronswornMechanics(IMechanics):
                     counts[outcome] += 1
         n = 600  # 6 * 10 * 10 possible combinations
         return {outcome.value: counts[outcome] / n for outcome in OutcomeType}
+
+    # ── Fate Moves ─────────────────────────────────────
+
+    def resolve_oracle_roll(
+        self, likelihood: str = "50/50", manual_roll: Optional[int] = None
+    ) -> Dict[str, Any]:
+        """
+        Ask the Oracle: roll d100 against a likelihood threshold.
+        Thresholds are loaded from ironsworn.json when a rulebook is provided,
+        falling back to hardcoded defaults otherwise.
+        Returns {"answer": "yes"/"no", "roll": int, "threshold": int, "likelihood": str}.
+        """
+        threshold = self._oracle_likelihoods.get(
+            likelihood.lower().replace(" ", "_"), 50
+        )
+        roll = manual_roll if manual_roll is not None else random.randint(1, 100)
+        answer = "yes" if roll <= threshold else "no"
+        return {
+            "answer": answer,
+            "roll": roll,
+            "threshold": threshold,
+            "likelihood": likelihood,
+        }
+
+    def resolve_pay_the_price(
+        self, manual_roll: Optional[int] = None
+    ) -> Dict[str, Any]:
+        """
+        Pay the Price: roll d100 on the consequence table.
+        Table is loaded from ironsworn.json when a rulebook is provided,
+        falling back to hardcoded defaults otherwise.
+        Returns {"roll": int, "result": str}.
+        """
+        roll = manual_roll if manual_roll is not None else random.randint(1, 100)
+        for low, high, text in self._pay_the_price_table:
+            if low <= roll <= high:
+                return {"roll": roll, "result": text}
+        return {"roll": roll, "result": "The current situation worsens."}

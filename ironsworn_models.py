@@ -72,6 +72,7 @@ class ProgressTrack(BaseModel):
     rank: Rank
     ticks: int = Field(default=0, ge=0, le=40)
     track_type: str = "generic"  # "combat", "journey", "vow", "other"
+    turn_the_tide_available: bool = True  # Once-per-fight flag for Turn the Tide
 
     @property
     def progress_score(self) -> int:

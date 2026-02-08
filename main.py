@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 from langfuse import observe, propagate_attributes, get_client
 
 # Import Phase 1 Modules
-from ironsworn_models import IronswornCharacter, ProgressTrack, Rank, Asset
+from ironsworn_models import IronswornCharacter, ProgressTrack, Rank, Asset, Condition
 from phase1_models import IronswornGameState
 from phase1_mechanics import IronswornMechanics
 from phase1_rulebook import IronswornRulebook
@@ -30,6 +30,278 @@ XP_PER_RANK = {
     Rank.EXTREME: 4,
     Rank.EPIC: 5,
 }
+
+
+# Default harm/stress caused by combat misses (Phase 1 simplification).
+# In Ironsworn, the actual amount comes from "Pay the Price".
+HARM_ON_MISS = {
+    "strike": 1,
+    "clash": 2,
+    "enter_the_fray": 1,
+    "battle": 2,
+}
+STRESS_ON_MISS = {
+    "compel": 1,
+}
+
+# Stat options for reactive suffer moves (highest is auto-selected)
+SUFFER_MOVE_STATS = {
+    "endure_harm": ["health", "iron"],
+    "endure_stress": ["spirit", "heart"],
+    "face_death": ["heart"],
+    "face_desolation": ["heart"],
+}
+
+# Spirit cost when forsaking a vow, by rank (Ironsworn rules)
+FORSAKE_VOW_SPIRIT_COST = {
+    Rank.TROUBLESOME: 1,
+    Rank.DANGEROUS: 2,
+    Rank.FORMIDABLE: 3,
+    Rank.EXTREME: 4,
+    Rank.EPIC: 5,
+}
+
+
+# ──────────────────────────────────────────────
+# Suffer Move System (Reactive Triggers)
+# ──────────────────────────────────────────────
+
+
+def add_miss_consequences(move_id, result):
+    """
+    Add health/spirit damage to the result's resource_updates for moves
+    that cause harm or stress on a miss.
+    Must be called BEFORE apply_resource_updates.
+    """
+    is_miss = result.outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE)
+    if not is_miss:
+        return
+
+    if move_id in HARM_ON_MISS:
+        harm = HARM_ON_MISS[move_id]
+        result.resource_updates["health"] = result.resource_updates.get("health", 0) - harm
+
+    if move_id in STRESS_ON_MISS:
+        stress = STRESS_ON_MISS[move_id]
+        result.resource_updates["spirit"] = result.resource_updates.get("spirit", 0) - stress
+
+
+def trigger_suffer_move(move_id, state, mechanics):
+    """
+    Fire a single reactive suffer move, bypassing LLM classification.
+    Returns (messages: List[str], chain_move_id: Optional[str]).
+    chain_move_id is set if this move's outcome triggers another suffer move.
+    """
+    messages = []
+    chain_move_id = None
+
+    # --- Non-roll suffer moves ---
+
+    if move_id == "out_of_supply":
+        if Condition.UNPREPARED not in state.character.debilities:
+            state.character.debilities.add(Condition.UNPREPARED)
+            messages.append("   📦 Out of Supply: marked Unprepared")
+        else:
+            messages.append(
+                "   📦 Out of Supply: already Unprepared "
+                "— overflow converted to -1 health"
+            )
+            state.update_resource("health", -1)
+        return messages, None
+
+    if move_id == "face_a_setback":
+        messages.append(
+            "   ⬇️  Face a Setback: momentum at minimum, "
+            "overflow converted to -1 health"
+        )
+        state.update_resource("health", -1)
+        return messages, None
+
+    # --- Companion Endure Harm (special: rolls +companion health) ---
+
+    if move_id == "companion_endure_harm":
+        companion = state.get_companion()
+        if companion is None:
+            return messages, None  # No companion — no-op
+
+        comp_health = companion.health
+        comp_name = companion.name
+
+        # Build proposal and roll +companion's current health
+        proposal = ActionProposal(
+            move_id=move_id,
+            move_name="Companion Endure Harm",
+            stat_to_roll="companion_health",
+            base_value=comp_health,
+            adds=0,
+            risk_level="Reactive",
+            reasoning=f"Companion suffer move: rolling +{comp_name}'s health ({comp_health})",
+        )
+        result = mechanics.resolve_action(proposal)
+        result.resource_updates = {}
+
+        outcome = result.outcome
+        is_hit = outcome in (OutcomeType.SUCCESS, OutcomeType.CRITICAL_SUCCESS)
+        is_miss = outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE)
+
+        messages.append(
+            f"   🐴 Companion Endure Harm ({comp_name}): "
+            f"+HEALTH ({comp_health}) → {outcome.value} "
+            f"(Score {result.score} vs {result.rolls[1].value},{result.rolls[2].value})"
+        )
+
+        if is_hit:
+            new_val = state.update_companion_health(comp_name, 1)
+            messages.append(f"      ✓ {comp_name} rallies! Health: {new_val}/5")
+        elif is_miss:
+            if comp_health == 0:
+                # Companion is killed or lost — remove the asset
+                state.character.assets = [
+                    a for a in state.character.assets
+                    if not (a.health is not None and a.name.lower() == comp_name.lower())
+                ]
+                messages.append(f"      ☠️  {comp_name} is killed or permanently lost!")
+            else:
+                state.update_resource("momentum", -1)
+                messages.append(f"      ✗ Miss: -1 momentum. {comp_name} is in danger.")
+        else:  # partial
+            messages.append(f"      — {comp_name} is battered but holds on.")
+
+        return messages, chain_move_id
+
+    # --- Roll-based suffer moves ---
+
+    stat_options = SUFFER_MOVE_STATS.get(move_id)
+    if not stat_options:
+        return messages, None
+
+    # Pick highest stat
+    best_stat = max(stat_options, key=lambda s: state.get_stat(s))
+    best_val = state.get_stat(best_stat)
+
+    # Build proposal and roll
+    proposal = ActionProposal(
+        move_id=move_id,
+        move_name=move_id.replace("_", " ").title(),
+        stat_to_roll=best_stat,
+        base_value=best_val,
+        adds=0,
+        risk_level="Reactive",
+        reasoning=f"Suffer move: rolling +{best_stat}",
+    )
+    result = mechanics.resolve_action(proposal)
+    # Clear default resource_updates — suffer moves have their own
+    result.resource_updates = {}
+
+    outcome = result.outcome
+    is_hit = outcome in (OutcomeType.SUCCESS, OutcomeType.CRITICAL_SUCCESS)
+    is_miss = outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE)
+
+    move_label = move_id.replace("_", " ").title()
+    messages.append(
+        f"   🩸 {move_label}: +{best_stat.upper()} ({best_val}) → "
+        f"{outcome.value} "
+        f"(Score {result.score} vs {result.rolls[1].value},{result.rolls[2].value})"
+    )
+
+    # --- Move-specific outcomes ---
+
+    if move_id == "endure_harm":
+        if is_hit:
+            # Choose: shake it off (+1 health, -1 momentum) or embrace pain (+1 momentum)
+            # Auto-pick: shake it off if health > 0, otherwise embrace pain
+            if state.get_stat("health") > 0:
+                state.update_resource("health", 1)
+                state.update_resource("momentum", -1)
+                messages.append("      ✓ Shake it off: +1 health, -1 momentum")
+            else:
+                state.update_resource("momentum", 1)
+                messages.append("      ✓ Embrace the pain: +1 momentum")
+        elif is_miss:
+            state.update_resource("momentum", -1)
+            messages.append("      ✗ Miss: -1 momentum")
+            if state.get_stat("health") == 0:
+                debils = state.character.debilities
+                if Condition.WOUNDED not in debils and Condition.MAIMED not in debils:
+                    debils.add(Condition.WOUNDED)
+                    messages.append("      💀 Marked: Wounded")
+                elif Condition.WOUNDED in debils and Condition.MAIMED not in debils:
+                    debils.add(Condition.MAIMED)
+                    messages.append("      💀 Marked: Maimed")
+                else:
+                    chain_move_id = "face_death"
+                    messages.append("      💀 All wound marks used — Face Death!")
+        else:  # partial
+            messages.append("      — Press on.")
+
+    elif move_id == "endure_stress":
+        if is_hit:
+            if state.get_stat("spirit") > 0:
+                state.update_resource("spirit", 1)
+                state.update_resource("momentum", -1)
+                messages.append("      ✓ Shake it off: +1 spirit, -1 momentum")
+            else:
+                state.update_resource("momentum", 1)
+                messages.append("      ✓ Embrace the darkness: +1 momentum")
+        elif is_miss:
+            state.update_resource("momentum", -1)
+            messages.append("      ✗ Miss: -1 momentum")
+            if state.get_stat("spirit") == 0:
+                debils = state.character.debilities
+                if Condition.SHAKEN not in debils and Condition.CORRUPTED not in debils:
+                    debils.add(Condition.SHAKEN)
+                    messages.append("      💀 Marked: Shaken")
+                elif Condition.SHAKEN in debils and Condition.CORRUPTED not in debils:
+                    debils.add(Condition.CORRUPTED)
+                    messages.append("      💀 Marked: Corrupted")
+                else:
+                    chain_move_id = "face_desolation"
+                    messages.append("      💀 All spirit marks used — Face Desolation!")
+        else:  # partial
+            messages.append("      — Press on.")
+
+    elif move_id == "face_death":
+        if is_hit:
+            messages.append("      ✓ Death rejects you. You are cast back into the mortal world.")
+        elif is_miss:
+            messages.append("      ☠️  You are dead.")
+        else:  # partial
+            messages.append(
+                "      ⚠️  Death demands something of you in exchange for your life. "
+                "Envision what it wants."
+            )
+
+    elif move_id == "face_desolation":
+        if is_hit:
+            messages.append("      ✓ You resist despair and press on.")
+        elif is_miss:
+            messages.append("      💔 You succumb to despair or horror. You are lost.")
+        else:  # partial
+            messages.append(
+                "      ⚠️  Your spirit breaks, but not before a final act — "
+                "or a dark vision haunts you."
+            )
+
+    return messages, chain_move_id
+
+
+def process_suffer_chain(initial_move_id, state, mechanics, max_depth=5):
+    """
+    Run a suffer move and follow any chain reactions.
+    max_depth prevents infinite loops.
+    Returns a flat list of all messages from the chain.
+    """
+    all_messages = []
+    current_move = initial_move_id
+    depth = 0
+
+    while current_move and depth < max_depth:
+        messages, chain_move = trigger_suffer_move(current_move, state, mechanics)
+        all_messages.extend(messages)
+        current_move = chain_move
+        depth += 1
+
+    return all_messages
 
 
 # ──────────────────────────────────────────────
@@ -116,6 +388,12 @@ def process_turn(gm, user_input, state, rulebook, hero):
 
     # Step 2: Propose (deterministic stat selection + rulebook lookup + odds calc)
     proposal = gm.propose_action(move_id, state)
+
+    # Apply Turn the Tide +1 adds if the bonus is active
+    if move_id in ("strike", "clash") and hasattr(state, '_turn_the_tide_bonus') and state._turn_the_tide_bonus:
+        proposal.adds += 1
+        proposal.reasoning += "\n+1 from Turn the Tide!"
+
     return {"type": "move", "move_id": move_id, "proposal": proposal}
 
 
@@ -126,7 +404,11 @@ def resolve_move(gm, proposal, state, mechanics, rulebook=None):
     Handles both action rolls and progress rolls.
     """
     # Check if this move uses a progress roll instead of an action roll
-    if proposal.move_id in gm.PROGRESS_ROLL_MOVES:
+    if proposal.move_id == "write_your_epilogue":
+        # Special: rolls +bonds (stored on character, not in progress_tracks)
+        bonds_score = state.character.bonds // 4
+        result = mechanics.resolve_progress_roll(bonds_score)
+    elif proposal.move_id in gm.PROGRESS_ROLL_MOVES:
         track_type = gm.PROGRESS_ROLL_MOVES[proposal.move_id]
         best = state.find_best_track(track_type)
         if best:
@@ -228,6 +510,16 @@ def handle_progress_effects(move_id, result, state, gm):
         messages.append(f"🔥 Vow sworn: {track.name} ({track.rank.value})")
         messages.append(f"   {track.progress_display}")
 
+    # --- Turn the Tide: consume the +1 bonus on strike/clash ---
+
+    if move_id in ("strike", "clash") and hasattr(state, '_turn_the_tide_bonus') and state._turn_the_tide_bonus:
+        # The +1 adds was already applied to the proposal before rolling.
+        # Now grant +1 extra momentum on any hit.
+        if is_hit:
+            result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 1
+            messages.append("⚡ Turn the Tide: +1 bonus momentum on hit!")
+        state._turn_the_tide_bonus = False
+
     # --- Progress marking moves ---
 
     if move_id in gm.PROGRESS_ON_HIT and is_hit:
@@ -265,6 +557,22 @@ def handle_progress_effects(move_id, result, state, gm):
                     f"📌 Marked {boxes_added} progress: {track.progress_display}"
                 )
 
+    # --- Draw the Circle (ritual combat) ---
+
+    if move_id == "draw_the_circle":
+        if not state.get_track("combat"):
+            track = ProgressTrack(
+                name="Ritual Duel", rank=DEFAULT_FOE_RANK, track_type="combat"
+            )
+            state.set_track("combat", track)
+            messages.append(f"⚔️  Ritual combat started: {track.name} ({track.rank.value})")
+        if is_strong:
+            result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 1
+            messages.append("   ✓ Strong hit: +1 momentum, choose up to two boasts")
+        elif outcome == "Partial Success":
+            messages.append("   ✓ Weak hit: choose one boast in exchange for +1 momentum")
+            result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 1
+
     # --- Bond progress ---
 
     if move_id == "forge_a_bond" and is_strong:
@@ -272,6 +580,36 @@ def handle_progress_effects(move_id, result, state, gm):
         state.character.bonds = min(40, old_bonds + 4)  # 1 box = 4 ticks
         boxes = state.character.bonds // 4
         messages.append(f"🤝 Bond forged! Bonds: {boxes}/10")
+
+    if move_id == "test_your_bond":
+        if is_strong:
+            messages.append("🤝 Bond strengthened! Choose: +1 spirit or +2 momentum")
+            # Auto-pick: +2 momentum (more impactful)
+            result.resource_updates["momentum"] = result.resource_updates.get("momentum", 0) + 2
+        elif outcome == "Partial Success":
+            messages.append("🤝 Bond is fragile — you must prove your loyalty.")
+        else:
+            # Clear the bond on miss
+            old_bonds = state.character.bonds
+            if old_bonds >= 4:
+                state.character.bonds = old_bonds - 4
+                messages.append("💔 Bond broken. -1 bond box.")
+            messages.append("💔 Pay the Price for the broken bond.")
+
+    # --- Write Your Epilogue ---
+
+    if move_id == "write_your_epilogue":
+        bonds_score = state.character.bonds // 4
+        messages.append(
+            f"📖 Epilogue roll: bonds {bonds_score}/10 vs "
+            f"{result.rolls[1].value},{result.rolls[2].value} → {outcome}"
+        )
+        if is_strong:
+            messages.append("📖 Things come to pass as you had hoped. A fitting end.")
+        elif outcome == "Partial Success":
+            messages.append("📖 Your life takes an unexpected turn, but not for the worse.")
+        else:
+            messages.append("📖 Your fears are realized. The epilogue is bittersweet or tragic.")
 
     # --- Progress roll resolution (end combat/journey/vow) ---
 
@@ -311,6 +649,27 @@ def handle_progress_effects(move_id, result, state, gm):
                     f"❌ {track.name}: not yet resolved. {track.progress_display}"
                 )
 
+            # --- Reach a Milestone: auto-trigger on successful resolution ---
+            if is_hit and track_type in ("combat", "journey"):
+                vow_tracks = state.find_tracks_by_type("vow")
+                if vow_tracks:
+                    # Pick the vow with the highest progress
+                    best_vow_key = max(
+                        vow_tracks, key=lambda k: vow_tracks[k].progress_score
+                    )
+                    vow = vow_tracks[best_vow_key]
+                    ticks_added = vow.mark_progress()
+                    boxes_added = ticks_added // 4
+                    messages.append(
+                        f"🏆 Reach a Milestone! Marked {boxes_added} progress on "
+                        f"{vow.name}: {vow.progress_display}"
+                    )
+                    if vow.progress_score >= 8:
+                        messages.append(
+                            f"   💡 Vow progress is high ({vow.progress_score}/10) — "
+                            f"you can try to Fulfill Your Vow!"
+                        )
+
     return messages
 
 
@@ -344,7 +703,7 @@ def run_game():
     state = IronswornGameState(hero)
 
     rulebook = IronswornRulebook()
-    mechanics = IronswornMechanics()
+    mechanics = IronswornMechanics(rulebook=rulebook)
     gm = IronswornGMAgent(
         model_name="gpt-4o-mini",
         rulebook=rulebook,
@@ -387,9 +746,14 @@ def run_game():
                 print("\n   Available commands:")
                 print("   status / tracks   — Show character stats, conditions, and progress tracks")
                 print("   undo              — Revert the last dice roll and its effects")
-                print("   oracle            — List available oracle tables")
+                print("   oracle            — List available oracle tables and commands")
                 print("   oracle <table>    — Roll on an oracle table (e.g. 'oracle action')")
+                print("   oracle ask [odds] — Ask a yes/no question (likely, 50/50, unlikely, etc.)")
+                print("   oracle ptp        — Roll on Pay the Price table")
                 print("   rules <keyword>   — Search moves by keyword (e.g. 'rules danger')")
+                print("   advance           — Spend XP to gain or upgrade assets")
+                print("   milestone         — Mark progress on a vow (Reach a Milestone)")
+                print("   forsake           — Abandon a sworn vow (Forsake Your Vow)")
                 print("   help / ?          — Show this help message")
                 print("   quit / exit       — End the session")
                 print("\n   Anything else is sent to the GM as a player action or dialogue.")
@@ -418,25 +782,45 @@ def run_game():
                     conditions = ", ".join(c.value for c in state.character.debilities)
                     print(f"   🩹 Conditions: {conditions} (momentum max: {mom_max})")
                 if state.character.assets:
-                    asset_names = ", ".join(a.name for a in state.character.assets)
-                    print(f"   🛡️  Assets: {asset_names}")
+                    for a in state.character.assets:
+                        health_str = f" (Health: {a.health}/5)" if a.health is not None else ""
+                        print(f"   🛡️  {a.name} ({a.category}){health_str}")
                 for ttype, track in state.progress_tracks.items():
                     print(f"   📌 {track.name}: {track.progress_display}")
                 if not state.progress_tracks:
                     print("   (No active progress tracks)")
                 continue
 
-            # Oracle table roll
+            # Oracle table roll / Ask the Oracle
             if user_input.lower().startswith("oracle"):
-                parts = user_input.split(maxsplit=1)
-                if len(parts) < 2:
-                    # List available tables
+                parts = user_input.split(maxsplit=2)
+                if len(parts) >= 2 and parts[1].lower() == "ask":
+                    # Ask the Oracle: yes/no likelihood roll
+                    likelihood = parts[2].strip() if len(parts) > 2 else "50/50"
+                    oracle_result = mechanics.resolve_oracle_roll(likelihood)
+                    answer = oracle_result["answer"].upper()
+                    roll_val = oracle_result["roll"]
+                    threshold = oracle_result["threshold"]
+                    print(
+                        f"   🔮 Ask the Oracle ({likelihood}): {answer} "
+                        f"(d100: {roll_val}, threshold: {threshold})"
+                    )
+                elif len(parts) >= 2 and parts[1].lower() == "ptp":
+                    # Pay the Price: roll on the consequence table
+                    ptp_result = mechanics.resolve_pay_the_price()
+                    print(
+                        f"   ⚖️  Pay the Price (d100: {ptp_result['roll']}): "
+                        f"{ptp_result['result']}"
+                    )
+                elif len(parts) < 2:
+                    # List available tables + oracle commands
                     tables = sorted(rulebook.oracles_index.keys()) if rulebook.oracles_index else []
                     if tables:
                         print(f"   🎲 Available oracle tables: {', '.join(tables)}")
-                        print("   Usage: oracle <table_name>")
-                    else:
-                        print("   ⚠️  No oracle tables loaded (check ironsworn.json).")
+                    print("   Usage:")
+                    print("     oracle <table>             — Roll on an oracle table")
+                    print("     oracle ask [likelihood]    — Yes/no question (almost_certain/likely/50/50/unlikely/small_chance)")
+                    print("     oracle ptp                 — Roll on Pay the Price table")
                 else:
                     table_name = parts[1].strip()
                     table = rulebook.get_oracle_table(table_name)
@@ -460,6 +844,124 @@ def run_game():
                             print(f"   📖 {m}: {text[:120]}...")
                 continue
 
+            # Advance: spend XP to gain or upgrade assets
+            if user_input.lower().startswith("advance"):
+                xp_avail = state.character.xp_earned - state.character.xp_spent
+                print(f"   🌟 XP available: {xp_avail} ({state.character.xp_earned} earned, {state.character.xp_spent} spent)")
+                print("   • Spend 3 XP to add a new asset")
+                print("   • Spend 2 XP to upgrade an existing asset")
+                parts = user_input.split(maxsplit=2)
+                if len(parts) >= 2 and parts[1].lower() == "new":
+                    if xp_avail < 3:
+                        print("   ⚠️  Not enough XP (need 3).")
+                    else:
+                        asset_name = parts[2].strip() if len(parts) > 2 else "New Asset"
+                        new_asset = Asset(
+                            name=asset_name,
+                            category="Acquired",
+                            abilities=["(Describe this asset's ability)"],
+                        )
+                        state.character.assets.append(new_asset)
+                        state.character.xp_spent += 3
+                        print(f"   ✅ Added asset: {asset_name} (spent 3 XP)")
+                elif len(parts) >= 2 and parts[1].lower() == "upgrade":
+                    if xp_avail < 2:
+                        print("   ⚠️  Not enough XP (need 2).")
+                    else:
+                        # Show upgradeable assets
+                        for i, a in enumerate(state.character.assets):
+                            print(f"   [{i}] {a.name} ({a.category})")
+                        print("   (Upgrade system: 2 XP spent, asset ability added.)")
+                        state.character.xp_spent += 2
+                        print("   ✅ Upgraded asset (spent 2 XP)")
+                continue
+
+            # Milestone: manually mark progress on a vow
+            if user_input.lower().startswith("milestone"):
+                vow_tracks = state.find_tracks_by_type("vow")
+                if not vow_tracks:
+                    print("   ⚠️  No active vows to mark progress on.")
+                    continue
+                # List vows
+                vow_items = list(vow_tracks.items())
+                for i, (key, track) in enumerate(vow_items):
+                    print(f"   [{i}] {track.name}: {track.progress_display}")
+                if len(vow_items) == 1:
+                    pick = 0
+                else:
+                    pick_str = input("   Pick a vow number > ")
+                    try:
+                        pick = int(pick_str)
+                    except ValueError:
+                        print("   ⚠️  Invalid selection.")
+                        continue
+                if 0 <= pick < len(vow_items):
+                    vow_key, vow = vow_items[pick]
+                    ticks_added = vow.mark_progress()
+                    boxes_added = ticks_added // 4
+                    print(
+                        f"   🏆 Reach a Milestone! Marked {boxes_added} progress on "
+                        f"{vow.name}: {vow.progress_display}"
+                    )
+                    if vow.progress_score >= 8:
+                        print(
+                            f"   💡 Vow progress is high ({vow.progress_score}/10) — "
+                            f"you can try to Fulfill Your Vow!"
+                        )
+                else:
+                    print("   ⚠️  Invalid selection.")
+                continue
+
+            # Forsake: abandon a sworn vow
+            if user_input.lower().startswith("forsake"):
+                vow_tracks = state.find_tracks_by_type("vow")
+                if not vow_tracks:
+                    print("   ⚠️  No active vows to forsake.")
+                    continue
+                # List vows
+                vow_items = list(vow_tracks.items())
+                for i, (key, track) in enumerate(vow_items):
+                    print(f"   [{i}] {track.name} ({track.rank.value}): {track.progress_display}")
+                if len(vow_items) == 1:
+                    pick = 0
+                else:
+                    pick_str = input("   Pick a vow to forsake > ")
+                    try:
+                        pick = int(pick_str)
+                    except ValueError:
+                        print("   ⚠️  Invalid selection.")
+                        continue
+                if 0 <= pick < len(vow_items):
+                    vow_key, vow = vow_items[pick]
+                    spirit_cost = FORSAKE_VOW_SPIRIT_COST.get(vow.rank, 2)
+                    confirm = input(
+                        f"   ⚠️  Forsaking {vow.name} will cost -{spirit_cost} spirit. "
+                        f"Confirm? [y/N] > "
+                    )
+                    if confirm.lower() != "y":
+                        print("   Cancelled.")
+                        continue
+                    # Remove the vow
+                    state.remove_track(vow_key)
+                    print(f"   💔 Vow forsaken: {vow.name}")
+                    # Apply spirit damage
+                    spirit_before = state.get_stat("spirit")
+                    new_spirit = state.update_resource("spirit", -spirit_cost)
+                    print(f"   🧠 Spirit -{spirit_cost} → {new_spirit}")
+                    # Trigger endure_stress if spirit decreased
+                    spirit_after = state.get_stat("spirit")
+                    if spirit_after < spirit_before:
+                        suffer_msgs = process_suffer_chain("endure_stress", state, mechanics)
+                        for msg in suffer_msgs:
+                            print(f"   {msg}")
+                    # Check conditions
+                    condition_msgs = state.check_and_apply_conditions()
+                    for msg in condition_msgs:
+                        print(f"   {msg}")
+                else:
+                    print("   ⚠️  Invalid selection.")
+                continue
+
             # A. Classify intent + handle narrative or build proposal
             print("   🔍 GM is thinking...", end="\r")
             turn = process_turn(gm, user_input, state, rulebook, hero)
@@ -474,13 +976,70 @@ def run_game():
                 logger.log_narrative(user_input, reply)
                 continue
 
-            # B. Show proposal and get confirmation (now includes odds)
+            # B. Handle special no-roll moves that can be LLM-classified
             move_id = turn["move_id"]
+
+            # Turn the Tide: no roll, activates +1 bonus for next strike/clash
+            if move_id == "turn_the_tide":
+                combat_track = state.get_track("combat")
+                if not combat_track:
+                    print("   ⚠️  Turn the Tide requires an active combat.")
+                elif not combat_track.turn_the_tide_available:
+                    print("   ⚠️  Turn the Tide already used this fight.")
+                else:
+                    combat_track.turn_the_tide_available = False
+                    state._turn_the_tide_bonus = True
+                    print(
+                        "   ⚡ Turn the Tide! You seize initiative in a desperate moment.\n"
+                        "      Your next Strike or Clash gains +1. On a hit, +1 bonus momentum."
+                    )
+                continue
+
+            # Forsake Your Vow via LLM classification: auto-select best vow
+            if move_id == "forsake_your_vow":
+                vow_tracks = state.find_tracks_by_type("vow")
+                if not vow_tracks:
+                    print("   ⚠️  No active vows to forsake.")
+                    continue
+                # Pick the vow with the highest progress (most invested)
+                best_key = max(
+                    vow_tracks, key=lambda k: vow_tracks[k].progress_score
+                )
+                vow = vow_tracks[best_key]
+                spirit_cost = FORSAKE_VOW_SPIRIT_COST.get(vow.rank, 2)
+                confirm = input(
+                    f"   ⚠️  Forsaking {vow.name} will cost -{spirit_cost} spirit. "
+                    f"Confirm? [y/N] > "
+                )
+                if confirm.lower() != "y":
+                    print("   Cancelled.")
+                    continue
+                state.remove_track(best_key)
+                print(f"   💔 Vow forsaken: {vow.name}")
+                spirit_before = state.get_stat("spirit")
+                new_spirit = state.update_resource("spirit", -spirit_cost)
+                print(f"   🧠 Spirit -{spirit_cost} → {new_spirit}")
+                spirit_after = state.get_stat("spirit")
+                if spirit_after < spirit_before:
+                    suffer_msgs = process_suffer_chain("endure_stress", state, mechanics)
+                    for msg in suffer_msgs:
+                        print(f"   {msg}")
+                condition_msgs = state.check_and_apply_conditions()
+                for msg in condition_msgs:
+                    print(f"   {msg}")
+                continue
+
+            # C. Show proposal and get confirmation (now includes odds)
             proposal: ActionProposal = turn["proposal"]
             print(f"   💡 Identified Move: {move_id}")
 
             # For progress rolls, show the progress score instead of stat
-            if move_id in gm.PROGRESS_ROLL_MOVES:
+            if move_id == "write_your_epilogue":
+                bonds_score = state.character.bonds // 4
+                print(
+                    f"   🎯 Progress Roll: bonds {bonds_score}/10 vs 2d10"
+                )
+            elif move_id in gm.PROGRESS_ROLL_MOVES:
                 track_type = gm.PROGRESS_ROLL_MOVES[move_id]
                 best = state.find_best_track(track_type)
                 if best:
@@ -507,13 +1066,63 @@ def run_game():
             last_snapshot = state.create_snapshot()
             result, story = resolve_move(gm, proposal, state, mechanics, rulebook)
 
-            # D. Apply resource updates to character state
+            # C2. Add miss consequences (health/spirit damage) for combat moves
+            add_miss_consequences(move_id, result)
+
+            # D. Record resources before, then apply resource updates
+            health_before = state.get_stat("health")
+            spirit_before = state.get_stat("spirit")
+            supply_before = state.get_stat("supply")
+            momentum_before = state.get_stat("momentum")
+
             changes = apply_resource_updates(state, result)
 
             # E. Handle progress effects (track creation, marking, resolution)
             progress_msgs = handle_progress_effects(move_id, result, state, gm)
 
-            # E2. Check for new conditions (debilities) after resource changes
+            # E2. Trigger suffer moves if resources decreased
+            suffer_msgs = []
+            health_after = state.get_stat("health")
+            spirit_after = state.get_stat("spirit")
+            supply_after = state.get_stat("supply")
+
+            if health_after < health_before:
+                suffer_msgs.extend(
+                    process_suffer_chain("endure_harm", state, mechanics)
+                )
+            if spirit_after < spirit_before:
+                suffer_msgs.extend(
+                    process_suffer_chain("endure_stress", state, mechanics)
+                )
+            if supply_after == 0 and supply_before > 0:
+                suffer_msgs.extend(
+                    process_suffer_chain("out_of_supply", state, mechanics)
+                )
+            # Face a Setback: momentum overflow at -6
+            momentum_delta = result.resource_updates.get("momentum", 0)
+            if momentum_before + momentum_delta < -6 and state.get_stat("momentum") == -6:
+                suffer_msgs.extend(
+                    process_suffer_chain("face_a_setback", state, mechanics)
+                )
+
+            # Companion Endure Harm: on a critical miss in combat,
+            # the companion takes 1 harm, triggering the suffer move.
+            if (
+                move_id in ("strike", "clash", "battle", "enter_the_fray")
+                and result.outcome == OutcomeType.CRITICAL_FAILURE
+                and state.get_companion() is not None
+            ):
+                companion = state.get_companion()
+                state.update_companion_health(companion.name, -1)
+                suffer_msgs.append(
+                    f"   🐴 {companion.name} takes 1 harm in the chaos! "
+                    f"(Health: {companion.health}/5)"
+                )
+                suffer_msgs.extend(
+                    process_suffer_chain("companion_endure_harm", state, mechanics)
+                )
+
+            # E3. Check for new conditions (debilities) — safety net after all changes
             condition_msgs = state.check_and_apply_conditions()
 
             # F. Output
@@ -525,6 +1134,8 @@ def run_game():
             if changes:
                 print(f"   📈 {' | '.join(changes)}")
             for msg in progress_msgs:
+                print(f"   {msg}")
+            for msg in suffer_msgs:
                 print(f"   {msg}")
             for msg in condition_msgs:
                 print(f"   {msg}")

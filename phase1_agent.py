@@ -47,7 +47,7 @@ class IronswornGMAgent(IGameMaster):
             "enter_the_fray": ["heart", "shadow", "wits"],
             "strike": ["iron", "edge"],
             "clash": ["iron", "edge"],
-            "turn_the_tide": [],  # Deferred: special move, requires programmatic trigger
+            "turn_the_tide": [],  # Special move, requires programmatic trigger
             "end_the_fight": [],  # Progress roll
             "battle": ["edge", "heart", "iron", "shadow", "wits"],
             # Journey moves
@@ -55,11 +55,40 @@ class IronswornGMAgent(IGameMaster):
             "reach_your_destination": [],  # Progress roll
             # Relationship moves
             "forge_a_bond": ["heart"],
+            "test_your_bond": ["heart"],
+            "draw_the_circle": ["heart", "iron", "shadow"],
+            "aid_your_ally": [],  # Modifier to Secure an Advantage (requires ally)
+            "write_your_epilogue": [],  # Progress roll using bonds
             # Quest moves
             "swear_an_iron_vow": ["heart"],
-            "reach_a_milestone": [],  # Deferred: auto-triggered by GM, not LLM-classified
+            "reach_a_milestone": [],  # Auto-triggered by GM, not LLM-classified
             "fulfill_your_vow": [],  # Progress roll
-            "forsake_your_vow": [],  # Deferred: auto-triggered by GM, not LLM-classified
+            "forsake_your_vow": [],  # Auto-triggered by GM, not LLM-classified
+            "advance": [],  # XP spending — no roll
+            # Suffer moves (reactive — triggered by system, not LLM)
+            "endure_harm": ["health", "iron"],
+            "endure_stress": ["spirit", "heart"],
+            "face_death": ["heart"],
+            "face_desolation": ["heart"],
+            "companion_endure_harm": [],  # Requires companion asset with health
+            "out_of_supply": [],  # No roll — resource redistribution
+            "face_a_setback": [],  # No roll — resource redistribution
+            # Fate moves (system-level)
+            "pay_the_price": [],  # Table-based or GM choice
+            "ask_the_oracle": [],  # d100 likelihood roll
+        }
+
+        # Suffer moves: reactive, triggered by the system after resource changes
+        self.SUFFER_MOVES = {
+            "endure_harm", "endure_stress", "face_death", "face_desolation",
+            "companion_endure_harm", "out_of_supply", "face_a_setback",
+        }
+
+        # Non-roll moves: resolved without dice (pure logic or table lookup)
+        self.NO_ROLL_MOVES = {
+            "out_of_supply", "face_a_setback", "pay_the_price",
+            "advance", "aid_your_ally", "reach_a_milestone", "forsake_your_vow",
+            "turn_the_tide",
         }
 
         # Moves that mark progress on a track type when they hit
@@ -123,15 +152,20 @@ class IronswornGMAgent(IGameMaster):
             "  undertake_a_journey — traveling through dangerous or unknown territory\n"
             "  reach_your_destination — arriving at the end of a journey (only when progress is high)\n"
             "  forge_a_bond — deepening a relationship with a person or community\n"
+            "  test_your_bond — when a bond is tested through conflict, betrayal, or circumstance\n"
+            "  draw_the_circle — challenging someone to a formal duel or accepting a challenge\n"
+            "  turn_the_tide — once per fight, seizing initiative in a desperate moment (combat only)\n"
             "  swear_an_iron_vow — making a sacred oath\n"
-            "  fulfill_your_vow — completing a sworn vow (only when progress is high)\n\n"
+            "  fulfill_your_vow — completing a sworn vow (only when progress is high)\n"
+            "  forsake_your_vow — renouncing or abandoning a sworn vow\n\n"
             "When in doubt, prefer 'narrative_only'. Let the fiction breathe.\n\n"
             "RESPOND WITH EXACTLY ONE MOVE ID FROM THE LIST ABOVE, OR 'narrative_only'.\n"
             "Do NOT write a story, sentence, or explanation. Output a single token like: strike\n"
             "VALID OUTPUTS: face_danger, secure_an_advantage, gather_information, "
             "enter_the_fray, strike, clash, end_the_fight, battle, compel, sojourn, "
             "heal, resupply, make_camp, undertake_a_journey, reach_your_destination, "
-            "forge_a_bond, swear_an_iron_vow, fulfill_your_vow, narrative_only"
+            "forge_a_bond, test_your_bond, draw_the_circle, turn_the_tide, "
+            "swear_an_iron_vow, fulfill_your_vow, forsake_your_vow, narrative_only"
         )
         recent = self._recent_chat(chat_history)
         messages = [

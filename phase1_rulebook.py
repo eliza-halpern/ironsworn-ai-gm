@@ -1,6 +1,6 @@
 import json
 import os
-from typing import List, Dict
+from typing import List, Dict, Tuple
 from core_architecture import IRulebook
 
 
@@ -174,3 +174,78 @@ class IronswornRulebook(IRulebook):
             if query in name:
                 results.append(name)
         return list(set(results))[:5]  # Limit to 5 hits
+
+    # --- Structured data extraction (used by mechanics/main instead of hardcoding) ---
+
+    def get_pay_the_price_table(self) -> List[Tuple[int, int, str]]:
+        """
+        Returns the Pay the Price d100 table from ironsworn.json as
+        [(min_roll, max_roll, text), ...].
+        Falls back to a minimal default if the JSON doesn't have it.
+        """
+        try:
+            ptp = (
+                self.data
+                .get("moves", {})
+                .get("fate", {})
+                .get("contents", {})
+                .get("pay_the_price", {})
+                .get("oracles", {})
+                .get("pay_the_price", {})
+                .get("rows", [])
+            )
+            table = []
+            for row in ptp:
+                roll = row.get("roll", {})
+                lo = roll.get("min", 0)
+                hi = roll.get("max", 0)
+                text = row.get("text", "")
+                table.append((lo, hi, text))
+            if table:
+                return table
+        except Exception:
+            pass
+        # Fallback — should never be needed if ironsworn.json is present
+        return [(1, 100, "The current situation worsens.")]
+
+    def get_oracle_likelihoods(self) -> Dict[str, int]:
+        """
+        Returns the Ask the Oracle likelihood thresholds from ironsworn.json as
+        {"almost_certain": 90, "likely": 75, ...}.
+        The threshold is the roll value at or below which the answer is "yes".
+        Falls back to hardcoded defaults if JSON doesn't have them.
+        """
+        try:
+            oracle_tables = (
+                self.data
+                .get("moves", {})
+                .get("fate", {})
+                .get("contents", {})
+                .get("ask_the_oracle", {})
+                .get("oracles", {})
+            )
+            likelihoods = {}
+            for key, table_data in oracle_tables.items():
+                rows = table_data.get("rows", [])
+                # Find the "Yes" row and use its min-1 as the threshold
+                # (or equivalently, the max of the "No" row)
+                for row in rows:
+                    if row.get("text", "").strip().lower() == "yes":
+                        roll = row.get("roll", {})
+                        # "Yes" range starts at min, so threshold = 100 - (min - 1)
+                        # e.g. almost_certain: Yes [11-100] → threshold = 100 - 10 = 90
+                        min_val = roll.get("min", 51)
+                        likelihoods[key] = 100 - (min_val - 1)
+                        break
+            if likelihoods:
+                return likelihoods
+        except Exception:
+            pass
+        # Fallback
+        return {
+            "almost_certain": 90,
+            "likely": 75,
+            "fifty_fifty": 50,
+            "unlikely": 25,
+            "small_chance": 10,
+        }

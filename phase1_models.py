@@ -1,6 +1,6 @@
 from typing import List, Dict, Optional, Tuple
 from core_architecture import IGameState, GameSnapshot
-from ironsworn_models import IronswornCharacter, ProgressTrack, Condition
+from ironsworn_models import IronswornCharacter, ProgressTrack, Asset, Condition
 
 
 class IronswornGameState(IGameState):
@@ -19,6 +19,8 @@ class IronswornGameState(IGameState):
         self.progress_tracks: Dict[str, ProgressTrack] = {}
         # Counter for generating unique vow keys
         self._next_vow_id: int = 0
+        # Turn the Tide: +1 adds to the next strike/clash after activation
+        self._turn_the_tide_bonus: bool = False
 
     # --- Progress track management ---
 
@@ -182,6 +184,28 @@ class IronswornGameState(IGameState):
             active_assets.append(asset.model_dump())
         return active_assets
 
+    # --- Companion management ---
+
+    def get_companion(self, name: str = None) -> Optional[Asset]:
+        """Find a companion asset (one with health field set)."""
+        for asset in self.character.assets:
+            if asset.health is not None:
+                if name is None or asset.name.lower() == name.lower():
+                    return asset
+        return None
+
+    def update_companion_health(self, name: str, delta: int) -> Optional[int]:
+        """
+        Update a companion's health by delta. Clamps to [0, 5].
+        Returns new health value, or None if companion not found.
+        """
+        companion = self.get_companion(name)
+        if companion is None:
+            return None
+        new_val = max(0, min(5, companion.health + delta))
+        companion.health = new_val
+        return new_val
+
     def create_snapshot(self) -> GameSnapshot:
         """
         Saves the current state for Undo functionality.
@@ -199,6 +223,7 @@ class IronswornGameState(IGameState):
                     k: v.model_dump() for k, v in self.progress_tracks.items()
                 },
                 "next_vow_id": self._next_vow_id,
+                "turn_the_tide_bonus": self._turn_the_tide_bonus,
             },
         )
 
@@ -218,3 +243,4 @@ class IronswornGameState(IGameState):
             k: ProgressTrack.model_validate(v) for k, v in tracks_raw.items()
         }
         self._next_vow_id = extra.get("next_vow_id", 0)
+        self._turn_the_tide_bonus = extra.get("turn_the_tide_bonus", False)
