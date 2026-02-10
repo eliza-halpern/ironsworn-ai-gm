@@ -14,55 +14,76 @@ class IronswornGameState(IGameState):
         self.log_history: List[str] = []
         # OpenAI-format messages for API context: [{"role": "user"|"assistant", "content": str}, ...]
         self.chat_history: List[Dict[str, str]] = []
-        # Active progress tracks keyed by type ("combat", "journey") or
-        # unique key for multi-instance types ("vow:1", "vow:2", etc.)
-        self.progress_tracks: Dict[str, ProgressTrack] = {}
-        # Counter for generating unique vow keys
-        self._next_vow_id: int = 0
+        # Active progress tracks — nested by type, then by name:
+        # { "combat": {"Goblin": TrackObj, "Wolf": TrackObj},
+        #   "journey": {"Journey to Highcrag": TrackObj},
+        #   "vow": {"Slay the Dragon": TrackObj} }
+        self.progress_tracks: Dict[str, Dict[str, ProgressTrack]] = {}
         # Turn the Tide: +1 adds to the next strike/clash after activation
         self._turn_the_tide_bonus: bool = False
 
     # --- Progress track management ---
 
-    def get_track(self, key: str) -> Optional[ProgressTrack]:
-        """Get a track by its dict key (e.g. 'combat', 'vow:1')."""
-        return self.progress_tracks.get(key)
+    def get_track(self, track_type: str, name: str = None) -> Optional[ProgressTrack]:
+        """Get a track by type and optional name.
 
-    def set_track(self, key: str, track: ProgressTrack) -> None:
-        """Set or replace a track by its dict key."""
-        self.progress_tracks[key] = track
+        - If *name* is provided, return that specific named track.
+        - If *name* is ``None`` and exactly one track of that type exists,
+          return it (smart default for singletons like "combat").
+        - If multiple tracks exist and no name is given, return the one with
+          the highest ``ticks`` (proxy for "most recently updated").
+        """
+        bucket = self.progress_tracks.get(track_type, {})
+        if not bucket:
+            return None
+        if name:
+            return bucket.get(name)
+        if len(bucket) == 1:
+            return next(iter(bucket.values()))
+        # Multiple tracks: return the most-progressed one
+        return max(bucket.values(), key=lambda t: t.ticks)
 
-    def remove_track(self, key: str) -> Optional[ProgressTrack]:
-        """Remove and return a track by its dict key."""
-        return self.progress_tracks.pop(key, None)
+    def set_track(self, track_type: str, name: str, track: ProgressTrack) -> None:
+        """Set or replace a named track within a type bucket."""
+        if track_type not in self.progress_tracks:
+            self.progress_tracks[track_type] = {}
+        self.progress_tracks[track_type][name] = track
+
+    def remove_track(self, track_type: str, name: str = None) -> Optional[ProgressTrack]:
+        """Remove a specific named track (or the only track if *name* is None)."""
+        bucket = self.progress_tracks.get(track_type, {})
+        if not bucket:
+            return None
+        if name:
+            removed = bucket.pop(name, None)
+        elif len(bucket) == 1:
+            key = next(iter(bucket))
+            removed = bucket.pop(key)
+        else:
+            return None
+        # Clean up empty type buckets
+        if not bucket and track_type in self.progress_tracks:
+            del self.progress_tracks[track_type]
+        return removed
 
     def find_best_track(self, track_type: str) -> Optional[Tuple[str, ProgressTrack]]:
         """
         Find the track of a given track_type with the highest progress score.
-        Returns (key, track) or None if no tracks of that type exist.
-        For single-instance types (combat, journey) this returns the one track.
-        For multi-instance types (vow) this returns the best candidate.
+        Returns ``(name, track)`` or ``None`` if no tracks of that type exist.
         """
-        candidates = {
-            k: v for k, v in self.progress_tracks.items()
-            if v.track_type == track_type
-        }
-        if not candidates:
+        bucket = self.progress_tracks.get(track_type, {})
+        if not bucket:
             return None
-        best_key = max(candidates, key=lambda k: candidates[k].progress_score)
-        return best_key, candidates[best_key]
+        best_name = max(bucket, key=lambda n: bucket[n].progress_score)
+        return best_name, bucket[best_name]
 
     def find_tracks_by_type(self, track_type: str) -> Dict[str, ProgressTrack]:
-        """Returns all active tracks matching the given track_type."""
-        return {
-            k: v for k, v in self.progress_tracks.items()
-            if v.track_type == track_type
-        }
+        """Returns a *copy* of all active tracks matching the given track_type."""
+        return dict(self.progress_tracks.get(track_type, {}))
 
-    def create_vow_key(self) -> str:
-        """Generate a unique dict key for a new vow track."""
-        self._next_vow_id += 1
-        return f"vow:{self._next_vow_id}"
+    def has_tracks(self, track_type: str) -> bool:
+        """Return True if at least one track of *track_type* exists."""
+        return bool(self.progress_tracks.get(track_type))
 
     @property
     def effective_momentum_max(self) -> int:
@@ -71,29 +92,29 @@ class IronswornGameState(IGameState):
 
     def check_and_apply_conditions(self) -> List[str]:
         """
-        Check resources at 0 and apply appropriate conditions.
+        Safety-net check: apply INITIAL conditions when resources hit 0.
         Returns human-readable messages for newly added conditions.
+
+        IMPORTANT: This function does NOT escalate conditions
+        (Wounded→Maimed, Shaken→Corrupted). Escalation is handled
+        exclusively by the suffer move chain (endure_harm / endure_stress)
+        on a miss with the resource at 0. Calling this every turn is safe
+        because it only grants the first-tier condition once.
         """
         messages: List[str] = []
         debils = self.character.debilities
 
-        # Health == 0: Wounded, or escalate to Maimed
+        # Health == 0: Grant Wounded (first time only — no escalation)
         if self.character.health.current == 0:
             if Condition.WOUNDED not in debils and Condition.MAIMED not in debils:
                 debils.add(Condition.WOUNDED)
                 messages.append("💀 Gained condition: Wounded")
-            elif Condition.WOUNDED in debils and Condition.MAIMED not in debils:
-                debils.add(Condition.MAIMED)
-                messages.append("💀 Condition escalated: Maimed")
 
-        # Spirit == 0: Shaken, or escalate to Corrupted
+        # Spirit == 0: Grant Shaken (first time only — no escalation)
         if self.character.spirit.current == 0:
             if Condition.SHAKEN not in debils and Condition.CORRUPTED not in debils:
                 debils.add(Condition.SHAKEN)
                 messages.append("💀 Gained condition: Shaken")
-            elif Condition.SHAKEN in debils and Condition.CORRUPTED not in debils:
-                debils.add(Condition.CORRUPTED)
-                messages.append("💀 Condition escalated: Corrupted")
 
         # Supply == 0: Unprepared
         if self.character.supply.current == 0:
@@ -213,16 +234,20 @@ class IronswornGameState(IGameState):
         """
         import datetime
 
+        # Serialize nested progress_tracks: {type: {name: track_dump}}
+        serialized_tracks: Dict[str, Dict] = {}
+        for track_type, bucket in self.progress_tracks.items():
+            serialized_tracks[track_type] = {
+                name: track.model_dump() for name, track in bucket.items()
+            }
+
         return GameSnapshot(
             timestamp=datetime.datetime.now().isoformat(),
             character_data=self.character.model_dump(),
             log_history=self.log_history.copy(),
             chat_history=[m.copy() for m in self.chat_history],
             extra_data={
-                "progress_tracks": {
-                    k: v.model_dump() for k, v in self.progress_tracks.items()
-                },
-                "next_vow_id": self._next_vow_id,
+                "progress_tracks": serialized_tracks,
                 "turn_the_tide_bonus": self._turn_the_tide_bonus,
             },
         )
@@ -236,11 +261,23 @@ class IronswornGameState(IGameState):
         self.log_history = snapshot.log_history.copy()
         self.chat_history = list(getattr(snapshot, "chat_history", []) or [])
 
-        # Restore progress tracks and vow counter from extra_data
+        # Restore nested progress tracks from extra_data
         extra = getattr(snapshot, "extra_data", None) or {}
         tracks_raw = extra.get("progress_tracks", {})
-        self.progress_tracks = {
-            k: ProgressTrack.model_validate(v) for k, v in tracks_raw.items()
-        }
-        self._next_vow_id = extra.get("next_vow_id", 0)
+        self.progress_tracks = {}
+        for track_type, bucket_raw in tracks_raw.items():
+            if isinstance(bucket_raw, dict):
+                # Check if this is a nested dict (new format) or a flat
+                # ProgressTrack dump (legacy format).
+                first_val = next(iter(bucket_raw.values()), None)
+                if isinstance(first_val, dict) and "name" in first_val:
+                    # New nested format: {type: {name: track_dump}}
+                    self.progress_tracks[track_type] = {
+                        name: ProgressTrack.model_validate(td)
+                        for name, td in bucket_raw.items()
+                    }
+                else:
+                    # Legacy flat format: the bucket_raw IS a single track dump
+                    track = ProgressTrack.model_validate(bucket_raw)
+                    self.progress_tracks.setdefault(track.track_type, {})[track.name] = track
         self._turn_the_tide_bonus = extra.get("turn_the_tide_bonus", False)

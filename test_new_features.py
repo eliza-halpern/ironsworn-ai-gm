@@ -176,7 +176,7 @@ class TestNarrativeCuesStateBased(unittest.TestCase):
             result.narrative_cues.append("Hero is badly wounded and vulnerable.")
         if state.get_stat("spirit") <= 1:
             result.narrative_cues.append("Hero is shaken and demoralized.")
-        combat_track = state.get_track("combat")
+        combat_track = state.get_track("combat")  # smart default
         if combat_track and combat_track.progress_score >= 8:
             result.narrative_cues.append("The foe is badly wounded and near defeat.")
         if state.character.debilities:
@@ -200,7 +200,7 @@ class TestNarrativeCuesStateBased(unittest.TestCase):
     def test_high_combat_progress_cue(self):
         state = IronswornGameState(_default_character())
         track = ProgressTrack(name="Foe", rank=Rank.DANGEROUS, ticks=32, track_type="combat")
-        state.set_track("combat", track)
+        state.set_track("combat", "Foe", track)
         result = self._build_result()
         self._append_state_cues(state, result)
         self.assertTrue(any("near defeat" in c.lower() for c in result.narrative_cues))
@@ -208,7 +208,7 @@ class TestNarrativeCuesStateBased(unittest.TestCase):
     def test_combat_low_progress_no_cue(self):
         state = IronswornGameState(_default_character())
         track = ProgressTrack(name="Foe", rank=Rank.DANGEROUS, ticks=8, track_type="combat")
-        state.set_track("combat", track)
+        state.set_track("combat", "Foe", track)
         result = self._build_result()
         self._append_state_cues(state, result)
         self.assertFalse(any("near defeat" in c.lower() for c in result.narrative_cues))
@@ -260,16 +260,15 @@ class TestXPOnVowCompletion(unittest.TestCase):
             Rank.EXTREME: 4, Rank.EPIC: 5,
         }
         track = ProgressTrack(name="Iron Vow", rank=Rank.DANGEROUS, ticks=32, track_type="vow")
-        key = self.state.create_vow_key()
-        self.state.set_track(key, track)
+        self.state.set_track("vow", "Iron Vow", track)
 
         # Simulate strong hit resolution
         xp = xp_per_rank.get(track.rank, 0)
         self.state.character.xp_earned += xp
-        self.state.remove_track(key)
+        self.state.remove_track("vow", "Iron Vow")
 
         self.assertEqual(self.state.character.xp_earned, 2)
-        self.assertIsNone(self.state.get_track(key))
+        self.assertIsNone(self.state.get_track("vow", "Iron Vow"))
 
     def test_xp_awarded_on_vow_weak_hit(self):
         xp_per_rank = {
@@ -277,12 +276,11 @@ class TestXPOnVowCompletion(unittest.TestCase):
             Rank.EXTREME: 4, Rank.EPIC: 5,
         }
         track = ProgressTrack(name="Iron Vow", rank=Rank.FORMIDABLE, ticks=20, track_type="vow")
-        key = self.state.create_vow_key()
-        self.state.set_track(key, track)
+        self.state.set_track("vow", "Iron Vow", track)
 
         xp = xp_per_rank.get(track.rank, 0)
         self.state.character.xp_earned += xp
-        self.state.remove_track(key)
+        self.state.remove_track("vow", "Iron Vow")
 
         self.assertEqual(self.state.character.xp_earned, 3)
 
@@ -295,12 +293,12 @@ class TestXPOnVowCompletion(unittest.TestCase):
             Rank.TROUBLESOME: 1, Rank.DANGEROUS: 2, Rank.FORMIDABLE: 3,
             Rank.EXTREME: 4, Rank.EPIC: 5,
         }
-        for rank in [Rank.TROUBLESOME, Rank.DANGEROUS, Rank.EXTREME]:
-            track = ProgressTrack(name="Vow", rank=rank, ticks=40, track_type="vow")
-            key = self.state.create_vow_key()
-            self.state.set_track(key, track)
+        for i, rank in enumerate([Rank.TROUBLESOME, Rank.DANGEROUS, Rank.EXTREME]):
+            vow_name = f"Vow {i}"
+            track = ProgressTrack(name=vow_name, rank=rank, ticks=40, track_type="vow")
+            self.state.set_track("vow", vow_name, track)
             self.state.character.xp_earned += xp_per_rank[rank]
-            self.state.remove_track(key)
+            self.state.remove_track("vow", vow_name)
 
         # 1 + 2 + 4 = 7
         self.assertEqual(self.state.character.xp_earned, 7)
@@ -321,20 +319,26 @@ class TestCheckAndApplyConditions(unittest.TestCase):
         self.assertIn(Condition.WOUNDED, self.state.character.debilities)
         self.assertTrue(any("Wounded" in m for m in msgs))
 
-    def test_wounded_escalates_to_maimed(self):
+    def test_no_phantom_escalation_to_maimed(self):
+        """check_and_apply_conditions must NOT escalate Wounded→Maimed.
+        Escalation is handled exclusively by the suffer move chain
+        (endure_harm on a miss at health 0)."""
         self.state.update_resource("health", -5)
         self.state.check_and_apply_conditions()  # gets Wounded
-        # Health is still 0, call again
+        # Health is still 0, call again — should NOT escalate
         msgs = self.state.check_and_apply_conditions()
-        self.assertIn(Condition.MAIMED, self.state.character.debilities)
-        self.assertTrue(any("Maimed" in m for m in msgs))
+        self.assertIn(Condition.WOUNDED, self.state.character.debilities)
+        self.assertNotIn(Condition.MAIMED, self.state.character.debilities)
+        wound_msgs = [m for m in msgs if "Maimed" in m]
+        self.assertEqual(wound_msgs, [])
 
-    def test_no_further_escalation_past_maimed(self):
+    def test_no_phantom_escalation_past_wounded(self):
+        """Repeated calls at health 0 with Wounded should be idempotent."""
         self.state.update_resource("health", -5)
         self.state.check_and_apply_conditions()  # Wounded
-        self.state.check_and_apply_conditions()  # Maimed
-        msgs = self.state.check_and_apply_conditions()  # No further change
-        # Should not add any new health-related conditions
+        self.state.check_and_apply_conditions()  # Should be no-op
+        msgs = self.state.check_and_apply_conditions()  # Should be no-op
+        self.assertNotIn(Condition.MAIMED, self.state.character.debilities)
         wound_msgs = [m for m in msgs if "Wounded" in m or "Maimed" in m]
         self.assertEqual(wound_msgs, [])
 
@@ -344,12 +348,15 @@ class TestCheckAndApplyConditions(unittest.TestCase):
         self.assertIn(Condition.SHAKEN, self.state.character.debilities)
         self.assertTrue(any("Shaken" in m for m in msgs))
 
-    def test_shaken_escalates_to_corrupted(self):
+    def test_no_phantom_escalation_to_corrupted(self):
+        """check_and_apply_conditions must NOT escalate Shaken→Corrupted.
+        Escalation is handled exclusively by the suffer move chain."""
         self.state.update_resource("spirit", -5)
         self.state.check_and_apply_conditions()  # Shaken
         msgs = self.state.check_and_apply_conditions()
-        self.assertIn(Condition.CORRUPTED, self.state.character.debilities)
-        self.assertTrue(any("Corrupted" in m for m in msgs))
+        self.assertNotIn(Condition.CORRUPTED, self.state.character.debilities)
+        corrupt_msgs = [m for m in msgs if "Corrupted" in m]
+        self.assertEqual(corrupt_msgs, [])
 
     def test_unprepared_at_supply_zero(self):
         self.state.update_resource("supply", -5)

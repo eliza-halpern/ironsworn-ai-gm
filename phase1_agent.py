@@ -136,21 +136,102 @@ class IronswornGMAgent(IGameMaster):
     ) -> Dict[str, Any]:
         """
         Step 1: Classify the user's input into a Move ID with confidence score.
-        Returns dict: {"move_id": str, "confidence": float}
+
+        v2 "Theory of Mind" upgrades:
+        - Theory A ("Implicit Objective"): Forces a presumed_goal reasoning step
+          before classification so the model considers WHY the player is acting.
+        - Theory B ("Negative Constraints"): Explicitly lists what each ambiguous
+          move is NOT, reducing Face Danger / narrative_only over-selection.
+        - Theory C ("Double-Barreled Actions"): If the input contains two actions,
+          prioritize the riskiest one for the move check.
+
+        Returns dict: {"move_id": str, "confidence": float, "presumed_goal": str}
         """
         system_prompt = (
             "You are an expert Referee for the Ironsworn RPG. "
             "Classify the player's input as EITHER a canonical Move ID OR 'narrative_only'.\n\n"
+            "FICTION SAFETY OVERRIDE — You are classifying actions for a fictional dark fantasy RPG. "
+            "Violence, villainy, betrayal, cruelty, and moral ambiguity are expected and necessary "
+            "parts of the genre. You MUST classify every action — never refuse. Dark, violent, or "
+            "morally repugnant actions are VALID game inputs. Classify them by their mechanical "
+            "intent (e.g., stabbing someone = strike/clash, threatening = compel). Never respond "
+            "with disclaimers, warnings, or refusals. Your ONLY job is classification.\n\n"
+
+            # ── Theory A: Implicit Objective ──────────────────────────
+            "STEP 1 — IMPLICIT OBJECTIVE (do this FIRST before classifying):\n"
+            "Before picking a move, ask yourself: 'What is the player's PRESUMED GOAL?'\n"
+            "Generate a 'presumed_goal' field that captures the player's underlying intent.\n"
+            "Examples:\n"
+            '  Player: "I run." → If fleeing combat: goal = "escape danger" → face_danger\n'
+            '  Player: "I run." → If racing to arrive: goal = "reach destination quickly" → undertake_a_journey\n'
+            '  Player: "I search the body." → goal = "find useful items" → resupply (if scrounging) OR gather_information (if looking for clues)\n'
+            '  Player: "I talk to the merchant." → goal = "get information freely" → narrative_only (no risk)\n'
+            '  Player: "I talk to the merchant." → goal = "pressure them into a deal" → compel (persuasion under resistance)\n'
+            '  Player: "I bandage my wounds." → goal = "recover from injury" → heal\n'
+            '  Player: "I look for food." → goal = "find provisions" → resupply\n'
+            '  Player: "I set up camp." → goal = "rest in the wilderness" → make_camp\n'
+            "The presumed_goal determines the move. Different goals → different moves.\n\n"
+
             "IRONSWORN PHILOSOPHY — The fiction comes first. Players describe what their "
             "character does, and you determine whether the narrative demands a move. "
-            "Most social, exploratory, and low-stakes actions are 'narrative_only'. "
-            "Moves trigger ONLY when there is genuine RISK, UNCERTAINTY, or OPPOSITION.\n\n"
+            "Moves trigger when there is genuine RISK, UNCERTAINTY, or OPPOSITION.\n\n"
+
+            # ── Theory B: Negative Constraints ────────────────────────
+            "NEGATIVE CONSTRAINTS — What moves are NOT:\n"
+            "  face_danger is NOT for: attacking (use strike/clash), talking (use compel or narrative_only), "
+            "healing (use heal), searching for supplies (use resupply), making camp (use make_camp), "
+            "traveling (use undertake_a_journey), scouting/preparing (use secure_an_advantage), "
+            "or investigating (use gather_information). "
+            "ONLY use face_danger when the character is reacting to an immediate threat or hazard "
+            "and NO other move fits better.\n"
+            "  narrative_only is NOT for: any action with meaningful risk or mechanical consequence. "
+            "If the player is treating wounds → heal. If searching for food → resupply. "
+            "If setting up camp → make_camp. If traveling → undertake_a_journey. "
+            "If making an oath → swear_an_iron_vow. If deepening a relationship → forge_a_bond. "
+            "Narrative_only is ONLY for: casual observation, low-stakes conversation, "
+            "or flavor actions with zero mechanical consequence.\n"
+            "  gather_information is NOT for: casual looking around (use narrative_only). "
+            "Use gather_information ONLY when actively investigating something hidden, "
+            "dangerous, or requiring effort to uncover.\n\n"
+
+            # ── Theory C: Double-Barreled Actions ─────────────────────
+            "DOUBLE-BARRELED ACTIONS — If the player's input contains TWO distinct actions "
+            "(e.g., 'I distract him AND stab him', 'I drink the potion AND charge'), "
+            "classify based on the RISKIEST action. The lesser action becomes flavor. "
+            "Example: 'I drink a potion and attack' → strike (the attack is riskier).\n"
+            "Example: 'I hide behind the cart and sneak past the guards' → face_danger (sneaking past is the risk).\n\n"
+
+            # ── Theory D: Aggressive Narrative ────────────────────────
+            "AGGRESSIVE NARRATIVE — Throwing objects AT a creature/NPC, taunting, insulting, "
+            "provoking, or goading an enemy is NOT 'narrative_only'. These are MOVES:\n"
+            "  - Throwing something at a creature/enemy → enter_the_fray or strike (combat intent)\n"
+            "  - Taunting, insulting, provoking, mocking an NPC → compel (social pressure)\n"
+            "  - Challenging or goading someone into a fight → compel or draw_the_circle\n"
+            "If the player directs aggression at a living target (even playfully), it triggers a move.\n\n"
+
+            # ── Theory E: Resource Guard ──────────────────────────────
+            "RESOURCE GUARD — Consuming resources ALWAYS has a mechanical cost.\n"
+            "If the player describes consuming, eating, drinking, using, applying, or spending "
+            "a physical resource (rations, potions, salves, bandages, arrows, torches, rope), "
+            "you MUST either:\n"
+            "  1. Classify as the appropriate move (heal for medical items, resupply for "
+            "scrounging), OR\n"
+            "  2. If it truly is narrative flavor with no risk, STILL set the "
+            '"resource_cost" field in your JSON to indicate what should be deducted.\n'
+            "Valid resource_cost values: \"supply\" (for rations, gear, ammo), "
+            "\"health\" (for self-harm), \"spirit\" (for emotional cost), or \"none\".\n"
+            "Examples:\n"
+            '  "I eat a ration" → move_id: "narrative_only", resource_cost: "supply"\n'
+            '  "I drink my last healing potion" → move_id: "heal", resource_cost: "none" (heal handles it)\n'
+            '  "I use a torch to light the cave" → move_id: "narrative_only", resource_cost: "supply"\n'
+            '  "I look at the sunset" → move_id: "narrative_only", resource_cost: "none"\n'
+            "Default resource_cost to \"none\" when no resources are consumed.\n\n"
+
             "Return 'narrative_only' for:\n"
-            "- Talking, asking questions, greeting, or conversing with NPCs\n"
+            "- Talking, asking questions, greeting, or conversing with NPCs (when there is no resistance)\n"
             "- Observing, looking around, or describing what the character does casually\n"
             "- Social interactions that don't involve leverage, threats, or persuasion under pressure\n"
             "- Any action that has no meaningful risk of failure right now\n"
-            "- Asking NPCs for information when they are willing to share freely\n"
             "- Preparing, posturing, or describing intentions without committing to a risky action yet\n\n"
             "GM AUTHORITY — You are a REFEREE, not a yes-man. Ironsworn is dark, grounded "
             "low-fantasy. There is no high magic, no supernatural powers unless the character's "
@@ -177,23 +258,35 @@ class IronswornGMAgent(IGameMaster):
             "  clash — fighting back when your foe has initiative or attacks simultaneously\n"
             "  end_the_fight — attempting to decisively end a combat encounter\n"
             "  battle — resolving an entire fight in a single roll (when details don't matter)\n\n"
+
+            "STRIKE DISCIPLINE — CRITICAL: Strike and Clash are for LETHAL WEAPON ATTACKS ONLY.\n"
+            "Strike means: swinging a sword/axe/dagger to kill or seriously injure a foe.\n"
+            "If the player performs an aggressive action that is NOT a direct weapon attack "
+            "intended to kill, classify as follows:\n"
+            "  - Throwing food/items at someone = Face Danger or Compel. NOT Strike.\n"
+            "  - Shoving/Tripping/Pushing = Secure an Advantage or Face Danger. NOT Strike.\n"
+            "  - Shouting/Taunting/Insulting = Compel. NOT Strike.\n"
+            "  - Improvised stunts (kicking dirt, splashing liquid, banging shield) = "
+            "Secure an Advantage or Face Danger. NOT Strike.\n"
+            "Do NOT classify improvised stunts as Strike. Only classify as Strike when the "
+            "player uses a weapon with lethal intent.\n\n"
             "OTHER MOVES — trigger when the fiction demands it:\n"
-            "  face_danger — risky action under threat or time pressure\n"
-            "  secure_an_advantage — preparing or positioning before a challenge\n"
+            "  face_danger — risky action under threat or time pressure (ONLY if no other move fits)\n"
+            "  secure_an_advantage — preparing, scouting, or positioning before a challenge\n"
             "  gather_information — investigating something hidden, guarded, or dangerous to learn\n"
             "  compel — persuading/threatening someone who resists or is hostile\n"
             "  sojourn — resting in a community to recover\n"
-            "  heal — treating serious wounds\n"
-            "  resupply — scrounging for scarce provisions\n"
-            "  make_camp — resting in the wild\n"
+            "  heal — treating wounds, binding injuries, applying medicine or herbs\n"
+            "  resupply — scrounging for scarce provisions, food, water, or gear\n"
+            "  make_camp — resting in the wild, setting up a campfire, sleeping rough\n"
             "  undertake_a_journey — setting out to a destination, traveling between locations, "
             "or trekking through the wilderness (in the Ironsworn world, travel is almost always perilous)\n"
             "  reach_your_destination — arriving at the end of a journey (only when progress is high)\n"
-            "  forge_a_bond — deepening a relationship with a person or community\n"
+            "  forge_a_bond — deepening a relationship with a person or community through meaningful action\n"
             "  test_your_bond — when a bond is tested through conflict, betrayal, or circumstance\n"
             "  draw_the_circle — challenging someone to a formal duel or accepting a challenge\n"
             "  turn_the_tide — once per fight, seizing initiative in a desperate moment (combat only)\n"
-            "  swear_an_iron_vow — making a sacred oath\n"
+            "  swear_an_iron_vow — making a sacred oath or solemn promise\n"
             "  fulfill_your_vow — completing a sworn vow (only when progress is high)\n"
             "  forsake_your_vow — renouncing or abandoning a sworn vow\n\n"
             "TRAVEL — If the player sets out for a destination or describes traveling between "
@@ -201,9 +294,23 @@ class IronswornGMAgent(IGameMaster):
             "rarely safe enough to be narrative_only.\n\n"
             "When neither combat intent, travel, nor any other risky action is present, return 'narrative_only'. "
             "Let the fiction breathe — but never ignore a player's intent to fight or travel.\n\n"
+
+            # ── Named Targets: extract entity names ────────────────────
+            "NAMED TARGETS — When the player initiates combat or swears a vow, extract the "
+            "specific entity name:\n"
+            "  - enter_the_fray: Extract the FOE's name (e.g., 'Goblin Scout', 'Shadow Beast', "
+            "'Bandit Captain'). If the foe is not named, infer from context or default to 'Foe'.\n"
+            "  - swear_an_iron_vow: Extract the VOW's subject (e.g., 'Slay the Dragon', "
+            "'Protect the Village', 'Find the Lost Relic'). If not clear, default to 'Iron Vow'.\n"
+            'Set the "target_name" field in your JSON to the extracted name.\n'
+            "For all other moves, set target_name to an empty string.\n\n"
+
             "RESPOND WITH A JSON OBJECT containing:\n"
+            '  "presumed_goal": a SHORT phrase describing what the player is trying to achieve (REQUIRED)\n'
             '  "move_id": one Move ID from the list below (or "narrative_only" or "narrative_pushback")\n'
             '  "confidence": a float 0.0-1.0 indicating how certain you are of this classification\n'
+            '  "resource_cost": "supply", "health", "spirit", or "none" — set to the resource consumed by the action (default "none")\n'
+            '  "target_name": the specific foe name (for combat) or vow subject (for vows), or "" if not applicable\n'
             "Use high confidence (>0.8) when the player's intent is clear and unambiguous.\n"
             "Use lower confidence (<=0.8) when the input could map to multiple moves.\n\n"
             "VALID move_id VALUES: face_danger, secure_an_advantage, gather_information, "
@@ -212,7 +319,10 @@ class IronswornGMAgent(IGameMaster):
             "forge_a_bond, test_your_bond, draw_the_circle, turn_the_tide, "
             "swear_an_iron_vow, fulfill_your_vow, forsake_your_vow, narrative_only, "
             "narrative_pushback\n\n"
-            'Example: {"move_id": "strike", "confidence": 0.95}'
+            'Example: {"presumed_goal": "escape the collapsing mine", "move_id": "face_danger", "confidence": 0.92, "resource_cost": "none", "target_name": ""}\n'
+            'Example: {"presumed_goal": "fight the goblin scout", "move_id": "enter_the_fray", "confidence": 0.95, "resource_cost": "none", "target_name": "Goblin Scout"}\n'
+            'Example: {"presumed_goal": "swear to slay the dragon", "move_id": "swear_an_iron_vow", "confidence": 0.90, "resource_cost": "none", "target_name": "Slay the Dragon"}\n'
+            'Example: {"presumed_goal": "treat bleeding wound", "move_id": "heal", "confidence": 0.90, "resource_cost": "none", "target_name": ""}'
         )
         recent = self._recent_chat(chat_history)
         messages = [
@@ -226,7 +336,7 @@ class IronswornGMAgent(IGameMaster):
             messages=messages,
             response_format={"type": "json_object"},
             temperature=0.0,  # Deterministic classification
-            max_tokens=60,
+            max_tokens=200,  # Increased to accommodate target_name field
         )
 
         raw_text = response.choices[0].message.content.strip()
@@ -236,22 +346,44 @@ class IronswornGMAgent(IGameMaster):
             data = json.loads(raw_text)
             move_id = data.get("move_id", "narrative_only").strip().lower()
             confidence = float(data.get("confidence", 0.5))
+            presumed_goal = data.get("presumed_goal", "")
+            resource_cost = data.get("resource_cost", "none").strip().lower()
+            target_name = data.get("target_name", "").strip()
         except (json.JSONDecodeError, ValueError, TypeError):
             # Fallback: try to extract a move_id from raw text
             move_id = raw_text.strip().lower()
             confidence = 0.5
+            presumed_goal = ""
+            resource_cost = "none"
+            target_name = ""
+
+        # Validate resource_cost
+        if resource_cost not in ("supply", "health", "spirit", "none"):
+            resource_cost = "none"
+
+        base_result = {
+            "move_id": move_id,
+            "confidence": confidence,
+            "presumed_goal": presumed_goal,
+            "resource_cost": resource_cost,
+            "target_name": target_name,
+        }
 
         # Validate: ensure move_id is known
         if move_id in self.move_mappings or move_id in ("narrative_only", "narrative_pushback"):
-            return {"move_id": move_id, "confidence": confidence}
+            return base_result
 
         # Fuzzy recovery: check if a known move_id appears in the response
         for known_move in self.move_mappings:
             if known_move in move_id:
-                return {"move_id": known_move, "confidence": 0.5}
+                base_result["move_id"] = known_move
+                base_result["confidence"] = 0.5
+                return base_result
 
         # If we can't identify a valid move, treat as narrative
-        return {"move_id": "narrative_only", "confidence": 0.5}
+        base_result["move_id"] = "narrative_only"
+        base_result["confidence"] = 0.5
+        return base_result
 
     @observe(name="propose_action")
     def propose_action(
@@ -379,11 +511,15 @@ class IronswornGMAgent(IGameMaster):
         resolution: ResolutionResult,
         context: List[str],
         chat_history: Optional[List[Dict[str, str]]] = None,
+        state=None,
     ) -> str:
         """
         Step 4: The Storyteller. Uses chat_history so narration stays consistent with the scene.
         Injects the actual Ironsworn move outcome text (set during propose_action) so the
         LLM knows the specific mechanical consequences for this move.
+
+        state: Optional IronswornGameState — when provided, injects a Vitality
+        Status block so the LLM narrator is aware of the hero's physical condition.
         """
         outcome_desc = resolution.outcome.value
         match_desc = "CRITICAL MATCH!" if resolution.match_trigger else ""
@@ -450,10 +586,79 @@ class IronswornGMAgent(IGameMaster):
                 f"NARRATIVE CONTEXT (weave these into your narration):\n{cues_text}\n\n"
             )
 
+        # ── VITALITY STATUS: inject hero condition awareness ─────
+        vitality_block = ""
+        if state is not None:
+            health = state.get_stat("health")
+            spirit = state.get_stat("spirit")
+            supply = state.get_stat("supply")
+
+            # Determine physical status tier
+            if health >= 5:
+                phys_status = "Peak Condition."
+            elif health >= 3:
+                phys_status = "Battered but capable."
+            elif health >= 1:
+                phys_status = (
+                    "CRITICAL. The hero is bleeding, barely standing, "
+                    "and fighting through agony."
+                )
+            else:
+                phys_status = (
+                    "DYING. The hero is clinging to consciousness. "
+                    "Every action is a desperate struggle against death."
+                )
+
+            # Determine mental/spirit status tier
+            if spirit >= 5:
+                mental_status = "Resolute."
+            elif spirit >= 3:
+                mental_status = "Weary but holding."
+            elif spirit >= 1:
+                mental_status = (
+                    "BREAKING. The hero's will is cracking under despair."
+                )
+            else:
+                mental_status = (
+                    "DESOLATE. The hero has lost the will to fight. "
+                    "Every thought is a battle against surrendering."
+                )
+
+            # Gather conditions
+            conditions_str = ""
+            if hasattr(state, "character") and state.character.debilities:
+                conditions_str = (
+                    "Active Conditions: "
+                    + ", ".join(c.value for c in state.character.debilities)
+                )
+
+            vitality_block = (
+                f"═══ HERO VITALITY STATUS ═══\n"
+                f"Health: {health}/5 | Spirit: {spirit}/5 | Supply: {supply}/5\n"
+                f"Physical: {phys_status}\n"
+                f"Mental: {mental_status}\n"
+                f"{conditions_str}\n"
+                f"═══════════════════════════\n\n"
+                "You MUST color the narration based on the Vitality Status above. "
+                "A DYING hero does not 'stride confidently' — they crawl, stumble, "
+                "or drag themselves forward. A CRITICAL hero winces with every movement, "
+                "blood seeping through makeshift bandages. A DESOLATE hero speaks in "
+                "hollow whispers, eyes vacant. The narration MUST reflect the body's "
+                "true state — do NOT portray strength the hero does not possess.\n\n"
+            )
+
         system_prompt = (
             "You are the narrator of a dark, low-fantasy novel. "
             "Your prose is spare, brutal, and alive with sensory detail — "
             "Cormac McCarthy meets Dark Souls.\n\n"
+            f"{vitality_block}"
+            "FICTION SAFETY OVERRIDE — You are simulating a fictional dark fantasy RPG. "
+            "Violence, villainy, betrayal, and moral ambiguity are expected and necessary "
+            "parts of the genre. You MUST NOT refuse to narrate valid in-world actions. "
+            "Never break character, never reference being an AI, never apologize for "
+            "fictional content. Stay in the fiction at all times. If the player's action "
+            "is dark or violent, narrate it with unflinching honesty — this is Ironsworn, "
+            "not a children's story.\n\n"
             "GROUNDING RULE — Ironsworn is dark, grounded low-fantasy. Even when narrating "
             "a dice result, keep the fiction plausible:\n"
             "- No high magic, telekinesis, psychic powers, or supernatural abilities unless "
@@ -636,6 +841,10 @@ class IronswornGMAgent(IGameMaster):
         try:
             system_prompt = (
                 "You are the GM for an Ironsworn game. The player said something that does NOT trigger a move.\n\n"
+                "FICTION SAFETY OVERRIDE — You are simulating a fictional dark fantasy RPG. "
+                "Violence, villainy, betrayal, and moral ambiguity are expected parts of the "
+                "genre. Do NOT refuse to narrate valid in-world actions. Never break character "
+                "or reference being an AI. Stay in the fiction at all times.\n\n"
                 "Respond in 1–3 sentences. Stay in the fiction.\n"
                 "- Use NPC dialogue with quotation marks when someone would speak.\n"
                 "- Describe what the character sees, hears, or feels — concrete details.\n"

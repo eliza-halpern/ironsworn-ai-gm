@@ -802,7 +802,7 @@ class TestTurnTheTide(unittest.TestCase):
         self.mechanics = IronswornMechanics()
         # Create an active combat track
         combat = ProgressTrack(name="Foe", rank=Rank.DANGEROUS, track_type="combat")
-        self.state.set_track("combat", combat)
+        self.state.set_track("combat", "Foe", combat)
 
     def test_activation_sets_bonus_flag(self):
         """Activating Turn the Tide sets the bonus flag on state."""
@@ -887,20 +887,17 @@ class TestReachAMilestone(unittest.TestCase):
 
     def test_auto_trigger_after_end_the_fight(self):
         """Winning a fight auto-triggers Reach a Milestone on an active vow."""
-        # Set up a combat track and a vow track
         combat = ProgressTrack(name="Foe", rank=Rank.DANGEROUS, track_type="combat")
         combat.ticks = 32  # 8/10 progress
-        self.state.set_track("combat", combat)
+        self.state.set_track("combat", "Foe", combat)
 
         vow = ProgressTrack(name="Iron Vow", rank=Rank.DANGEROUS, track_type="vow")
-        self.state.set_track("vow:1", vow)
+        self.state.set_track("vow", "Iron Vow", vow)
         old_ticks = vow.ticks
 
-        # Simulate strong hit on end_the_fight
         result = _make_result(OutcomeType.SUCCESS, {})
         msgs = handle_progress_effects("end_the_fight", result, self.state, self.gm)
 
-        # Vow should have gained progress
         self.assertGreater(vow.ticks, old_ticks)
         self.assertTrue(any("Reach a Milestone" in m for m in msgs))
 
@@ -908,10 +905,10 @@ class TestReachAMilestone(unittest.TestCase):
         """Completing a journey auto-triggers Reach a Milestone on an active vow."""
         journey = ProgressTrack(name="Journey", rank=Rank.DANGEROUS, track_type="journey")
         journey.ticks = 32
-        self.state.set_track("journey", journey)
+        self.state.set_track("journey", "Journey", journey)
 
         vow = ProgressTrack(name="Iron Vow", rank=Rank.DANGEROUS, track_type="vow")
-        self.state.set_track("vow:1", vow)
+        self.state.set_track("vow", "Iron Vow", vow)
         old_ticks = vow.ticks
 
         result = _make_result(OutcomeType.SUCCESS, {})
@@ -924,10 +921,10 @@ class TestReachAMilestone(unittest.TestCase):
         """Failing end_the_fight does NOT auto-trigger Reach a Milestone."""
         combat = ProgressTrack(name="Foe", rank=Rank.DANGEROUS, track_type="combat")
         combat.ticks = 32
-        self.state.set_track("combat", combat)
+        self.state.set_track("combat", "Foe", combat)
 
         vow = ProgressTrack(name="Iron Vow", rank=Rank.DANGEROUS, track_type="vow")
-        self.state.set_track("vow:1", vow)
+        self.state.set_track("vow", "Iron Vow", vow)
         old_ticks = vow.ticks
 
         result = _make_result(OutcomeType.FAILURE, {})
@@ -940,7 +937,7 @@ class TestReachAMilestone(unittest.TestCase):
         """Winning a fight with no active vows does not crash."""
         combat = ProgressTrack(name="Foe", rank=Rank.DANGEROUS, track_type="combat")
         combat.ticks = 32
-        self.state.set_track("combat", combat)
+        self.state.set_track("combat", "Foe", combat)
 
         result = _make_result(OutcomeType.SUCCESS, {})
         msgs = handle_progress_effects("end_the_fight", result, self.state, self.gm)
@@ -951,15 +948,15 @@ class TestReachAMilestone(unittest.TestCase):
         """When multiple vows exist, milestone marks the highest-progress one."""
         combat = ProgressTrack(name="Foe", rank=Rank.DANGEROUS, track_type="combat")
         combat.ticks = 32
-        self.state.set_track("combat", combat)
+        self.state.set_track("combat", "Foe", combat)
 
         vow1 = ProgressTrack(name="Vow A", rank=Rank.DANGEROUS, track_type="vow")
         vow1.ticks = 8   # 2/10
-        self.state.set_track("vow:1", vow1)
+        self.state.set_track("vow", "Vow A", vow1)
 
         vow2 = ProgressTrack(name="Vow B", rank=Rank.DANGEROUS, track_type="vow")
         vow2.ticks = 24  # 6/10
-        self.state.set_track("vow:2", vow2)
+        self.state.set_track("vow", "Vow B", vow2)
 
         old_vow1_ticks = vow1.ticks
         old_vow2_ticks = vow2.ticks
@@ -991,17 +988,17 @@ class TestForsakeYourVow(unittest.TestCase):
         """Forsaking removes the vow track from state."""
         state = IronswornGameState(_default_character())
         vow = ProgressTrack(name="Iron Vow", rank=Rank.DANGEROUS, track_type="vow")
-        state.set_track("vow:1", vow)
+        state.set_track("vow", "Iron Vow", vow)
 
-        self.assertIsNotNone(state.get_track("vow:1"))
-        state.remove_track("vow:1")
-        self.assertIsNone(state.get_track("vow:1"))
+        self.assertIsNotNone(state.get_track("vow", "Iron Vow"))
+        state.remove_track("vow", "Iron Vow")
+        self.assertIsNone(state.get_track("vow", "Iron Vow"))
 
     def test_spirit_damage_applied(self):
         """Forsaking a dangerous vow costs 2 spirit."""
         state = IronswornGameState(_default_character())
         vow = ProgressTrack(name="Iron Vow", rank=Rank.DANGEROUS, track_type="vow")
-        state.set_track("vow:1", vow)
+        state.set_track("vow", "Iron Vow", vow)
 
         old_spirit = state.get_stat("spirit")
         cost = FORSAKE_VOW_SPIRIT_COST[vow.rank]
@@ -1012,7 +1009,7 @@ class TestForsakeYourVow(unittest.TestCase):
         """Forsaking an epic vow costs 5 spirit."""
         state = IronswornGameState(_default_character())
         vow = ProgressTrack(name="Epic Vow", rank=Rank.EPIC, track_type="vow")
-        state.set_track("vow:1", vow)
+        state.set_track("vow", "Epic Vow", vow)
 
         cost = FORSAKE_VOW_SPIRIT_COST[vow.rank]
         self.assertEqual(cost, 5)

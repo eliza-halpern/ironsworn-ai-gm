@@ -249,7 +249,7 @@ class TestIGameMasterDefaults(unittest.TestCase):
             def execute_turn(self, proposal, mechanics):
                 return None
 
-            def narrate_outcome(self, resolution, context, chat_history=None):
+            def narrate_outcome(self, resolution, context, chat_history=None, state=None):
                 return ""
 
         return MinimalGM()

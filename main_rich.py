@@ -121,14 +121,16 @@ def build_stats_table(state: IronswornGameState) -> Table:
         tbl.add_row(Text("─" * 14, style="dim"), Text("", style="dim"))
         tbl.add_row(Text("Conditions", style="bold red"), Text(conds, style="red"))
 
-    # Progress tracks
-    if state.progress_tracks:
+    # Progress tracks (nested: {type: {name: track}})
+    has_tracks = any(state.progress_tracks.values())
+    if has_tracks:
         tbl.add_row(Text("─" * 14, style="dim"), Text("", style="dim"))
-        for _key, track in state.progress_tracks.items():
-            tbl.add_row(
-                Text(track.name, style="bold white"),
-                Text(f"{track.progress_score}/10", style="white"),
-            )
+        for _type, bucket in state.progress_tracks.items():
+            for _name, track in bucket.items():
+                tbl.add_row(
+                    Text(track.name, style="bold white"),
+                    Text(f"{track.progress_score}/10", style="white"),
+                )
 
     return tbl
 
@@ -592,7 +594,7 @@ def _run_game_inner(
                         agent_reasoning = "Cancelled."
                         render_dashboard(state, agent_reasoning, narrative_log)
                         continue
-                    state.remove_track(vow_key)
+                    state.remove_track("vow", vow_key)
                     spirit_before = state.get_stat("spirit")
                     new_spirit = state.update_resource("spirit", -spirit_cost)
                     suffer_lines = []

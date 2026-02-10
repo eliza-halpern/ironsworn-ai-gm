@@ -188,11 +188,13 @@ class IGameMaster(ABC):
         resolution: ResolutionResult,
         context: List[str],
         chat_history: Optional[List[Dict[str, str]]] = None,
+        state=None,
     ) -> str:
         """
         Step 4: The Story.
         Weaves the math into the narrative.
         chat_history: recent conversation so narration stays consistent.
+        state: optional game state for vitality-aware narration.
         """
         pass
 

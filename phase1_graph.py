@@ -16,7 +16,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import interrupt
 
 from core_architecture import ActionProposal, ResolutionResult, OutcomeType
-from ironsworn_models import ProgressTrack, Rank, Condition
+from ironsworn_models import ProgressTrack, Rank, Condition  # Condition needed for State Guard
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -70,6 +70,7 @@ class GraphState(TypedDict):
     move_id: str
     confidence: float
     turn_type: str              # "move", "narrative", "pushback"
+    target_name: str            # Named entity: foe name or vow subject
 
     # Proposal
     proposal: Optional[ActionProposal]
@@ -84,6 +85,9 @@ class GraphState(TypedDict):
     pending_moves: List[str]    # Queue: ["pay_the_price", "endure_harm", ...]
     primary_resolved: bool      # True once the main move has been resolved
 
+    # Tactical cooldown (System 2): moves that failed this turn
+    forbidden_moves: List[str]
+
     # Display
     logs: List[str]             # Accumulated messages for this turn
 
@@ -91,6 +95,8 @@ class GraphState(TypedDict):
     should_interrupt: bool      # True when confidence < 0.8
     clarify_question: str       # Disambiguation question for the user
     game_over: bool
+    # Flag: the last resolved move was a miss (drives gm_move routing)
+    last_action_was_miss: bool
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -120,14 +126,43 @@ def add_miss_consequences(move_id, result):
         )
 
 
+# Combat moves that force Harm on a miss via Pay the Price (lose initiative / get hit)
+_COMBAT_MOVES = {"strike", "clash", "enter_the_fray", "battle", "end_the_fight"}
+
+
+_JOURNEY_MOVES = {"undertake_a_journey", "reach_your_destination"}
+
+
 def apply_pay_the_price(move_id, result, state, mechanics, max_depth=4):
     """
-    On a miss for moves without hardcoded harm/stress, roll the Pay the Price
-    table and apply mechanical consequences.  Returns a list of display messages.
+    On a miss, apply Pay the Price consequences.
+    v2: Reweighted for TEETH — 40% Harm, 20% Stress, 40% Other.
+    Combat context: misses on strike/clash ALWAYS deal harm (no soft exits).
+
+    STRICT TRACK ISOLATION: This function only modifies RESOURCES
+    (health, spirit, supply, momentum) and companion health.
+    It NEVER touches progress tracks directly. Journey misses
+    can only cost supply, spirit, or momentum — never foe progress.
+
+    Probability ranges (d100):
+      01-02: Roll again (worse) .................. 2%
+      03-22: Health -1 (physical harm) ........... 20%
+      23-42: Health -1 + Momentum -1 (hard harm) . 20%  → total Harm = 40%
+      43-52: Spirit -1 (stress/fear) ............. 10%
+      53-62: Spirit -1 + Momentum -1 (dread) ..... 10%  → total Stress = 20%
+      63-72: Supply -1 (resources wasted) ........ 10%
+      73-82: Momentum -2 (setback) ............... 10%
+      83-92: Health -1 AND Spirit -1 (brutal) .... 10%
+      93-98: Companion harm or self Health -1 .....  6%
+      99-00: Roll twice (both apply) ..............  2%
     """
     is_miss = result.outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE)
     if not is_miss:
         return []
+
+    # Combat context severity: combat misses ALWAYS deal harm first
+    is_combat_miss = move_id in _COMBAT_MOVES
+    is_critical = result.outcome == OutcomeType.CRITICAL_FAILURE
 
     messages = []
     rolls_remaining = 1
@@ -141,33 +176,77 @@ def apply_pay_the_price(move_id, result, state, mechanics, max_depth=4):
         ptp_text = ptp["result"]
         messages.append(f"Pay the Price (d100: {roll_val}): {ptp_text}")
 
+        # Combat override: if this is a combat miss and the roll would
+        # only deal momentum/narrative, force it into the Harm range.
+        if is_combat_miss and 63 <= roll_val <= 82:
+            roll_val = random.randint(3, 42)  # Remap to Harm range
+            messages.append(f"  (Combat severity: remapped to harm range {roll_val})")
+
+        harm_amount = 2 if is_critical else 1  # Crits deal double
+
         if 1 <= roll_val <= 2:
             rolls_remaining += 1
-        elif 51 <= roll_val <= 59:
-            state.update_resource("momentum", -1)
-            messages.append(f"  Momentum -1 -> {state.get_stat('momentum')}")
-        elif 60 <= roll_val <= 68:
-            state.update_resource("health", -1)
-            messages.append(f"  Health -1 -> {state.get_stat('health')}")
+        elif 3 <= roll_val <= 22:
+            # Physical harm
+            state.update_resource("health", -harm_amount)
+            messages.append(f"  Health -{harm_amount} -> {state.get_stat('health')}")
             suffer = process_suffer_chain("endure_harm", state, mechanics)
             messages.extend(f"  {m}" for m in suffer)
-        elif 69 <= roll_val <= 76:
-            state.update_resource("spirit", -1)
-            messages.append(f"  Spirit -1 -> {state.get_stat('spirit')}")
+        elif 23 <= roll_val <= 42:
+            # Hard harm: health + momentum
+            state.update_resource("health", -harm_amount)
+            state.update_resource("momentum", -1)
+            messages.append(
+                f"  Health -{harm_amount} -> {state.get_stat('health')} | "
+                f"Momentum -1 -> {state.get_stat('momentum')}"
+            )
+            suffer = process_suffer_chain("endure_harm", state, mechanics)
+            messages.extend(f"  {m}" for m in suffer)
+        elif 43 <= roll_val <= 52:
+            # Stress
+            state.update_resource("spirit", -harm_amount)
+            messages.append(f"  Spirit -{harm_amount} -> {state.get_stat('spirit')}")
             suffer = process_suffer_chain("endure_stress", state, mechanics)
             messages.extend(f"  {m}" for m in suffer)
-        elif 86 <= roll_val <= 90:
-            state.update_resource("supply", -1)
-            messages.append(f"  Supply -1 -> {state.get_stat('supply')}")
+        elif 53 <= roll_val <= 62:
+            # Dread: spirit + momentum
+            state.update_resource("spirit", -harm_amount)
+            state.update_resource("momentum", -1)
+            messages.append(
+                f"  Spirit -{harm_amount} -> {state.get_stat('spirit')} | "
+                f"Momentum -1 -> {state.get_stat('momentum')}"
+            )
+            suffer = process_suffer_chain("endure_stress", state, mechanics)
+            messages.extend(f"  {m}" for m in suffer)
+        elif 63 <= roll_val <= 72:
+            # Supply waste
+            state.update_resource("supply", -harm_amount)
+            messages.append(f"  Supply -{harm_amount} -> {state.get_stat('supply')}")
             if state.get_stat("supply") == 0:
                 suffer = process_suffer_chain("out_of_supply", state, mechanics)
                 messages.extend(f"  {m}" for m in suffer)
-        elif 95 <= roll_val <= 98:
+        elif 73 <= roll_val <= 82:
+            # Setback: momentum -2
+            state.update_resource("momentum", -2)
+            messages.append(f"  Momentum -2 -> {state.get_stat('momentum')}")
+        elif 83 <= roll_val <= 92:
+            # Brutal: health AND spirit
+            state.update_resource("health", -1)
+            state.update_resource("spirit", -1)
+            messages.append(
+                f"  Health -1 -> {state.get_stat('health')} | "
+                f"Spirit -1 -> {state.get_stat('spirit')}"
+            )
+            suffer = process_suffer_chain("endure_harm", state, mechanics)
+            messages.extend(f"  {m}" for m in suffer)
+            suffer = process_suffer_chain("endure_stress", state, mechanics)
+            messages.extend(f"  {m}" for m in suffer)
+        elif 93 <= roll_val <= 98:
             companion = state.get_companion()
             if companion:
-                state.update_companion_health(companion.name, -1)
+                state.update_companion_health(companion.name, -harm_amount)
                 messages.append(
-                    f"  {companion.name} takes 1 harm! "
+                    f"  {companion.name} takes {harm_amount} harm! "
                     f"(Health: {companion.health}/5)"
                 )
                 suffer = process_suffer_chain(
@@ -175,9 +254,9 @@ def apply_pay_the_price(move_id, result, state, mechanics, max_depth=4):
                 )
                 messages.extend(f"  {m}" for m in suffer)
             else:
-                state.update_resource("health", -1)
+                state.update_resource("health", -harm_amount)
                 messages.append(
-                    f"  Health -1 -> {state.get_stat('health')} "
+                    f"  Health -{harm_amount} -> {state.get_stat('health')} "
                     "(no ally — you take the harm)"
                 )
                 suffer = process_suffer_chain("endure_harm", state, mechanics)
@@ -363,29 +442,44 @@ def is_game_over(suffer_messages):
 
 
 def apply_resource_updates(state, result):
-    """Apply resource deltas from a ResolutionResult. Returns display strings."""
+    """Apply resource deltas from a ResolutionResult. Returns display strings.
+
+    Uses explicit [Resource X -> Y] format so the LLM narrator and simulated
+    player can see the exact before/after state of every resource change.
+    """
     changes = []
     for resource, delta in result.resource_updates.items():
+        old_val = state.get_stat(resource)
         new_val = state.update_resource(resource, delta)
         direction = "+" if delta > 0 else ""
-        changes.append(f"{resource.title()} {direction}{delta} -> {new_val}")
+        changes.append(
+            f"[{resource.title()} {old_val} -> {new_val}] ({direction}{delta})"
+        )
     return changes
 
 
-def handle_progress_effects(move_id, result, state, gm):
-    """Apply progress-track side effects for a resolved move."""
+def handle_progress_effects(move_id, result, state, gm, user_input="", target_name=""):
+    """Apply progress-track side effects for a resolved move.
+
+    target_name: LLM-extracted entity name (foe name or vow subject).
+    Falls back to generic labels if empty — regex extraction has been
+    removed to prevent the "Flint And" class of bugs.
+    """
     messages = []
     outcome = result.outcome.value
     is_hit = outcome in ("Success", "Critical Success", "Partial Success")
     is_strong = outcome in ("Success", "Critical Success")
 
     if move_id == "enter_the_fray":
-        if not state.get_track("combat"):
+        foe_name = target_name or "Foe"
+        # Allow multiple concurrent combat tracks (e.g. Goblin + Wolf)
+        existing = state.get_track("combat", foe_name)
+        if not existing:
             track = ProgressTrack(
-                name="Foe", rank=DEFAULT_FOE_RANK, track_type="combat"
+                name=foe_name, rank=DEFAULT_FOE_RANK, track_type="combat"
             )
-            state.set_track("combat", track)
-            messages.append(f"Combat started: {track.name} ({track.rank.value})")
+            state.set_track("combat", foe_name, track)
+            messages.append(f"Combat started: Foe: {track.name} ({track.rank.value})")
         if is_strong:
             result.resource_updates["momentum"] = (
                 result.resource_updates.get("momentum", 0) + 2
@@ -396,24 +490,23 @@ def handle_progress_effects(move_id, result, state, gm):
                 result.resource_updates.get("momentum", 0) + 2
             )
             messages.append("Weak hit: chose +2 momentum")
-        messages.append(f"{state.get_track('combat').progress_display}")
+        active_combat = state.get_track("combat", foe_name) or state.get_track("combat")
+        if active_combat:
+            messages.append(f"{active_combat.progress_display}")
 
     elif move_id == "undertake_a_journey":
         if not state.get_track("journey"):
+            journey_name = f"Journey to {target_name}" if target_name else "Journey"
             track = ProgressTrack(
-                name="Journey", rank=DEFAULT_JOURNEY_RANK, track_type="journey"
+                name=journey_name, rank=DEFAULT_JOURNEY_RANK, track_type="journey"
             )
-            state.set_track("journey", track)
+            state.set_track("journey", journey_name, track)
             messages.append(f"Journey started: {track.name} ({track.rank.value})")
 
     elif move_id == "swear_an_iron_vow":
-        vow_key = state.create_vow_key()
-        existing_vows = state.find_tracks_by_type("vow")
-        vow_label = (
-            "Iron Vow" if not existing_vows else f"Iron Vow ({len(existing_vows) + 1})"
-        )
+        vow_label = target_name if target_name else "Iron Vow"
         track = ProgressTrack(name=vow_label, rank=Rank.DANGEROUS, track_type="vow")
-        state.set_track(vow_key, track)
+        state.set_track("vow", vow_label, track)
         messages.append(f"Vow sworn: {track.name} ({track.rank.value})")
         messages.append(f"{track.progress_display}")
 
@@ -431,7 +524,12 @@ def handle_progress_effects(move_id, result, state, gm):
 
     if move_id in gm.PROGRESS_ON_HIT and is_hit:
         track_type = gm.PROGRESS_ON_HIT[move_id]
-        track = state.get_track(track_type)
+        # Smart track resolution: prefer target_name, fall back to singleton/best
+        track = None
+        if target_name:
+            track = state.get_track(track_type, target_name)
+        if track is None:
+            track = state.get_track(track_type)  # smart default
         if track:
             ticks_added = track.mark_progress()
             boxes_added = ticks_added // 4
@@ -448,24 +546,20 @@ def handle_progress_effects(move_id, result, state, gm):
                     f"Progress high ({track.progress_score}/10) — try to {resolve_move_name}!"
                 )
         else:
+            # ─── STRICT: Do NOT auto-create combat tracks for strike/clash.
+            # The player must enter_the_fray first.  Only report a warning. ───
             if track_type == "combat":
-                track = ProgressTrack(
-                    name="Foe", rank=DEFAULT_FOE_RANK, track_type="combat"
-                )
-                state.set_track("combat", track)
-                messages.append(f"Combat started: {track.name} ({track.rank.value})")
-                ticks_added = track.mark_progress()
-                boxes_added = ticks_added // 4
                 messages.append(
-                    f"Marked {boxes_added} progress: {track.progress_display}"
+                    f"⚠ No active combat track — use Enter the Fray to initiate combat."
                 )
 
     if move_id == "draw_the_circle":
-        if not state.get_track("combat"):
+        duel_name = target_name or "Ritual Duel"
+        if not state.get_track("combat", duel_name):
             track = ProgressTrack(
-                name="Ritual Duel", rank=DEFAULT_FOE_RANK, track_type="combat"
+                name=duel_name, rank=DEFAULT_FOE_RANK, track_type="combat"
             )
-            state.set_track("combat", track)
+            state.set_track("combat", duel_name, track)
             messages.append(f"Ritual combat started: {track.name} ({track.rank.value})")
         if is_strong:
             result.resource_updates["momentum"] = (
@@ -518,15 +612,22 @@ def handle_progress_effects(move_id, result, state, gm):
 
     if move_id in gm.PROGRESS_ROLL_MOVES:
         track_type = gm.PROGRESS_ROLL_MOVES[move_id]
-        best = state.find_best_track(track_type)
+        # Smart resolution: try target_name first, then best track
+        best = None
+        if target_name:
+            named = state.get_track(track_type, target_name)
+            if named:
+                best = (target_name, named)
+        if best is None:
+            best = state.find_best_track(track_type)
         if best:
-            track_key, track = best
+            track_name, track = best
             messages.append(
                 f"Progress roll: {track.progress_score} vs "
                 f"{result.rolls[1].value},{result.rolls[2].value} -> {outcome}"
             )
             if is_strong:
-                state.remove_track(track_key)
+                state.remove_track(track_type, track_name)
                 messages.append(f"{track.name} resolved! Track cleared.")
                 if track_type == "vow":
                     xp = XP_PER_RANK.get(track.rank, 0)
@@ -536,7 +637,7 @@ def handle_progress_effects(move_id, result, state, gm):
                     )
             elif outcome == "Partial Success":
                 messages.append(f"{track.name}: resolved with a cost.")
-                state.remove_track(track_key)
+                state.remove_track(track_type, track_name)
                 if track_type == "vow":
                     xp = XP_PER_RANK.get(track.rank, 0)
                     state.character.xp_earned += xp
@@ -551,10 +652,10 @@ def handle_progress_effects(move_id, result, state, gm):
             if is_hit and track_type in ("combat", "journey"):
                 vow_tracks = state.find_tracks_by_type("vow")
                 if vow_tracks:
-                    best_vow_key = max(
+                    best_vow_name = max(
                         vow_tracks, key=lambda k: vow_tracks[k].progress_score
                     )
-                    vow = vow_tracks[best_vow_key]
+                    vow = vow_tracks[best_vow_name]
                     ticks_added = vow.mark_progress()
                     boxes_added = ticks_added // 4
                     messages.append(
@@ -570,12 +671,16 @@ def handle_progress_effects(move_id, result, state, gm):
 
 
 def apply_critical_progress_effects(move_id, result, state, gm):
-    """Handle match (critical hit/miss) bonus/penalty effects."""
+    """Handle match (critical hit/miss) bonus/penalty effects.
+
+    STRICT TRACK ISOLATION: Combat moves only touch combat tracks.
+    Journey moves only touch journey tracks. NEVER cross-contaminate.
+    """
     messages = []
     if result.outcome == OutcomeType.CRITICAL_SUCCESS:
         if move_id in gm.PROGRESS_ON_HIT:
             track_type = gm.PROGRESS_ON_HIT[move_id]
-            track = state.get_track(track_type)
+            track = state.get_track(track_type)  # smart default
             if track:
                 track.mark_progress()
                 messages.append(
@@ -597,8 +702,21 @@ def apply_critical_progress_effects(move_id, result, state, gm):
                     f"MATCH — Opportunity! Bonus progress on {vow.name}: {vow.progress_display}"
                 )
     elif result.outcome == OutcomeType.CRITICAL_FAILURE:
-        for tt in ("combat", "journey"):
-            track = state.get_track(tt)
+        # ── STRICT Track-segregated critical failure penalty ──────
+        # Only penalize the track RELEVANT to the move's domain.
+        # Combat moves → combat tracks only.
+        # Journey moves → journey tracks only.
+        # NEVER bleed across domains.
+        _move_to_track_type = {
+            "strike": "combat", "clash": "combat", "enter_the_fray": "combat",
+            "end_the_fight": "combat", "battle": "combat", "draw_the_circle": "combat",
+            "undertake_a_journey": "journey", "reach_your_destination": "journey",
+        }
+        target_track_type = _move_to_track_type.get(move_id)
+
+        if target_track_type:
+            # Smart resolution: use the same track the move was targeting
+            track = state.get_track(target_track_type)  # smart default
             if track and track.ticks > 0:
                 ticks_per_rank = {
                     Rank.TROUBLESOME: 12,
@@ -614,7 +732,13 @@ def apply_critical_progress_effects(move_id, result, state, gm):
                     f"MATCH — Complication! Lost progress on {track.name} "
                     f"({old_score} -> {track.progress_score}): {track.progress_display}"
                 )
-                break
+        else:
+            # Non-combat, non-journey move: penalize momentum instead
+            # of randomly hitting an unrelated track.
+            state.update_resource("momentum", -2)
+            messages.append(
+                f"MATCH — Complication! Momentum -2 -> {state.get_stat('momentum')}"
+            )
     return messages
 
 
@@ -638,7 +762,7 @@ def resolve_move(gm, proposal, state, mechanics, rulebook=None):
         result.narrative_cues.append("Hero is badly wounded and vulnerable.")
     if state.get_stat("spirit") <= 1:
         result.narrative_cues.append("Hero is shaken and demoralized.")
-    combat_track = state.get_track("combat")
+    combat_track = state.get_track("combat")  # smart default
     if combat_track and combat_track.progress_score >= 8:
         result.narrative_cues.append("The foe is badly wounded and near defeat.")
     if state.character.debilities:
@@ -657,7 +781,7 @@ def resolve_move(gm, proposal, state, mechanics, rulebook=None):
             )
             result.narrative_cues.append(f"Pay the Price oracle hint: {oracle_hint}")
 
-    story = gm.narrate_outcome(result, state.log_history, state.chat_history)
+    story = gm.narrate_outcome(result, state.log_history, state.chat_history, state=state)
     return result, story
 
 
@@ -676,13 +800,122 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
     Returns a compiled graph ready for .stream() / .invoke().
     """
 
+    # ── Anti-Zombie: consecutive clarification counter ───────
+    #    Persists across graph invocations via closure.
+    #    After 2 consecutive low-confidence turns, force the
+    #    best-guess move instead of looping on clarification.
+    _clarify_streak = [0]
+    MAX_CLARIFY_STREAK = 2
+
+    # ── Anti-Zombie: consecutive Pay the Price counter ─────
+    #    If the player hits Miss + PtP for MAX_PTP_STREAK turns
+    #    in a row, grant +2 momentum as a "mercy bounce" so the
+    #    game doesn't spiral into a monotonous negative loop.
+    _ptp_streak = [0]
+    MAX_PTP_STREAK = 3
+
+    # ── System 2: Tactical Cooldown — forbidden moves ─────
+    #    Moves that failed (miss) are locked out until one
+    #    successful turn elapses.  Replaces the old "same-move
+    #    streak" guard with a stricter, stateful mechanism.
+    _forbidden_moves = []  # type: List[str]
+
+    # ── Anti-Cheese: consecutive prep tracker ──────────────
+    #    If the player uses secure_an_advantage 2+ times in a row,
+    #    force a decisive action next turn.
+    _consecutive_prep = [0]
+    MAX_CONSECUTIVE_PREP = 2
+
+    # ── Miss State Injection: track last outcome ──────────
+    #    On a miss, inject a narrative context shift so the next
+    #    turn can't just blindly retry the same action.
+    _last_outcome_was_miss = [False]
+    _last_miss_context = [""]
+
+    # ══════════════════════════════════════════════════════════
+    #  System 1 — DEATH & MADNESS INTERCEPTORS
+    #  node_check_vitality runs BEFORE node_parse.
+    #  If the character is in a terminal state, it forces
+    #  face_death / face_desolation and routes straight to
+    #  node_execute (bypassing player input).
+    # ══════════════════════════════════════════════════════════
+    def node_check_vitality(graph_state: GraphState) -> dict:
+        """Pre-parse vitality check. Forces death/desolation if terminal."""
+        health = state.get_stat("health")
+        spirit = state.get_stat("spirit")
+        debils = state.character.debilities
+        logs = []
+
+        if health <= 0 and Condition.WOUNDED in debils and Condition.MAIMED in debils:
+            logs.append("⚠ VITALITY CHECK: Health=0 with Wounded+Maimed → forcing Face Death")
+            # Route straight to execute as a pending suffer move
+            return {
+                "pending_moves": ["face_death"],
+                "primary_resolved": True,
+                "move_id": "face_death",
+                "turn_type": "move",
+                "confidence": 1.0,
+                "logs": logs,
+            }
+
+        if spirit <= 0 and Condition.SHAKEN in debils and Condition.CORRUPTED in debils:
+            logs.append("⚠ VITALITY CHECK: Spirit=0 with Shaken+Corrupted → forcing Face Desolation")
+            return {
+                "pending_moves": ["face_desolation"],
+                "primary_resolved": True,
+                "move_id": "face_desolation",
+                "turn_type": "move",
+                "confidence": 1.0,
+                "logs": logs,
+            }
+
+        # Character is alive — proceed to parse normally
+        return {"logs": []}
+
+    # ══════════════════════════════════════════════════════════
+    #  System 1 — GAME OVER terminal node
+    # ══════════════════════════════════════════════════════════
+    def node_game_over(graph_state: GraphState) -> dict:
+        """Terminal node when face_death / face_desolation results in a miss."""
+        logs = list(graph_state.get("logs", []))
+        logs.append("💀 YOUR JOURNEY ENDS HERE.")
+        return {
+            "game_over": True,
+            "logs": logs,
+            "narrative_reply": "💀 YOUR JOURNEY ENDS HERE.",
+        }
+
     # ── Node: parse ────────────────────────────────────────────
     def node_parse(graph_state: GraphState) -> dict:
         """Classify user intent. Contains all guard logic from process_turn."""
         user_input = graph_state["user_input"]
 
-        # Combat context enrichment
-        combat_track = state.get_track("combat")
+        # ══════════════════════════════════════════════════════
+        #  System 3: ORACLE INJECTION — 10% chance to inject a
+        #  random Oracle Event at the start of a turn to spice
+        #  up the narrative if the game feels stale.
+        # ══════════════════════════════════════════════════════
+        if random.random() < 0.10 and rulebook:
+            action_table = rulebook.get_oracle_table("action")
+            theme_table = rulebook.get_oracle_table("theme")
+            if (
+                action_table != ["Table not found."]
+                and theme_table != ["Table not found."]
+            ):
+                oracle_action = random.choice(action_table)
+                oracle_theme = random.choice(theme_table)
+                oracle_event = f"{oracle_action} + {oracle_theme}"
+                oracle_injection = (
+                    f"[ORACLE EVENT: The world shifts — '{oracle_event}'. "
+                    f"Weave this into the scene as an unexpected development.]"
+                )
+                state.chat_history.append(
+                    {"role": "assistant", "content": oracle_injection}
+                )
+                state.log_history.append(f"🔮 Oracle Event: {oracle_event}")
+
+        # Combat context enrichment — smart default picks the most-progressed combat track
+        combat_track = state.get_track("combat")  # smart default
         enriched_input = user_input
         if combat_track:
             progress = combat_track.progress_score
@@ -701,52 +934,43 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 )
             enriched_input = f"{combat_hint}\nPlayer: {user_input}"
 
-        # Call perceive_intent (now returns {move_id, confidence})
+        # Call perceive_intent (returns {move_id, confidence, presumed_goal, resource_cost, target_name})
         intent = gm.perceive_intent(enriched_input, rulebook, state.chat_history)
         move_id = intent["move_id"]
         confidence = intent["confidence"]
+        presumed_goal = intent.get("presumed_goal", "")
+        resource_cost = intent.get("resource_cost", "none")
+        target_name = intent.get("target_name", "")
 
-        # ── Combat keyword overrides ──
-        if combat_track:
-            lower_input = user_input.lower()
-            progress = combat_track.progress_score
-            finish_keywords = [
-                "finish", "end the fight", "end this", "killing blow",
-                "deliver the final", "final strike", "end him", "end her",
-                "end them", "finish him", "finish her", "finish them",
-                "put down", "put an end", "coup de grace", "decisive",
-                "finish off", "finish this",
-            ]
-            if any(kw in lower_input for kw in finish_keywords):
-                move_id = "end_the_fight"
-            elif progress >= 10 and move_id == "strike":
-                move_id = "end_the_fight"
+        # ══════════════════════════════════════════════════════
+        #  LLM-TRUST POLICY:  We trust perceive_intent's classification.
+        #  The old keyword-override blocks have been REMOVED to prevent
+        #  the "Flint And" class of bugs (where "strike the flint" forced
+        #  a combat move because of a naive keyword match).
+        #
+        #  Only two narrow structural guards remain:
+        #  1. strike/clash without a combat track → enter_the_fray
+        #  2. end_the_fight with < 4 progress → downgrade to strike
+        #  3. Narrow exception: narrative_only + low confidence + active
+        #     combat → enter_the_fray (player is probably trying to fight)
+        # ══════════════════════════════════════════════════════
 
-            if move_id == "end_the_fight" and progress < 4:
+        # Guard: end_the_fight with insufficient progress → strike
+        if combat_track and move_id == "end_the_fight":
+            if combat_track.progress_score < 4:
                 move_id = "strike"
-            elif move_id == "narrative_only":
-                combat_keywords = [
-                    "attack", "strike", "hit", "swing", "slash", "stab",
-                    "fight", "blade", "sword", "weapon", "kill", "slay",
-                    "cut", "charge", "lunge", "thrust", "punch", "shoot",
-                    "arrow", "blow",
-                ]
-                if any(kw in lower_input for kw in combat_keywords):
-                    move_id = "strike"
 
-        # ── No combat track: enforce enter_the_fray ──
+        # Guard: strike/clash without ANY combat track → enter_the_fray
         if not combat_track and move_id in ("strike", "clash"):
             move_id = "enter_the_fray"
 
-        if not combat_track and move_id == "narrative_only":
-            lower_input = user_input.lower()
-            aggression_keywords = [
-                "attack", "strike", "hit", "slash", "stab", "kill", "slay",
-                "damage", "harm", "destroy", "smash", "crush", "blast",
-                "burn", "shoot", "cut", "charge", "lunge", "thrust", "punch",
-            ]
-            if any(kw in lower_input for kw in aggression_keywords):
-                move_id = "enter_the_fray"
+        # Narrow exception: narrative_only with low confidence during combat
+        if (
+            move_id == "narrative_only"
+            and confidence < 0.5
+            and combat_track
+        ):
+            move_id = "enter_the_fray"
 
         # ── Vow guards ──
         if move_id == "forsake_your_vow":
@@ -759,6 +983,138 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
             if any(kw in user_input.lower() for kw in absurd_vow_keywords):
                 move_id = "narrative_pushback"
 
+        # ══════════════════════════════════════════════════════
+        #  ANTI-CHEESE: VOW CAP — Do not swear a new vow if an
+        #  active vow has < 2 progress.  Focus on current quest.
+        # ══════════════════════════════════════════════════════
+        if move_id == "swear_an_iron_vow":
+            existing_vows = state.find_tracks_by_type("vow")
+            low_progress_vow = None
+            for _vk, vow in existing_vows.items():
+                if vow.progress_score < 2:
+                    low_progress_vow = vow
+                    break
+            if low_progress_vow:
+                cap_msg = (
+                    f"You already have an unfinished oath — *{low_progress_vow.name}* "
+                    f"({low_progress_vow.progress_score}/10). You cannot swear another "
+                    f"until you make meaningful progress on your current quest."
+                )
+                state.chat_history.append({"role": "user", "content": user_input})
+                state.chat_history.append({"role": "assistant", "content": cap_msg})
+                state.log_history.append(
+                    f"[VOW CAP] Blocked new vow — {low_progress_vow.name} has "
+                    f"progress {low_progress_vow.progress_score}/10"
+                )
+                return {
+                    "turn_type": "pushback",
+                    "move_id": "narrative_pushback",
+                    "confidence": 1.0,
+                    "narrative_reply": f"*{cap_msg}*",
+                    "target_name": target_name,
+                    "logs": [
+                        f"⛔ VOW CAP: Blocked swear_an_iron_vow — "
+                        f"'{low_progress_vow.name}' has only "
+                        f"{low_progress_vow.progress_score}/10 progress"
+                    ],
+                }
+
+        # ══════════════════════════════════════════════════════
+        #  ANTI-CHEESE: PREP CAP — If the last 2 moves were
+        #  secure_an_advantage, force a decisive move next.
+        # ══════════════════════════════════════════════════════
+        if move_id == "secure_an_advantage":
+            _consecutive_prep[0] += 1
+        else:
+            _consecutive_prep[0] = 0
+
+        if _consecutive_prep[0] > MAX_CONSECUTIVE_PREP:
+            cap_msg = (
+                "You've prepared enough. The moment demands action, not more planning. "
+                "Strike, fight, journey onward, or compel — but stop stalling."
+            )
+            state.chat_history.append({"role": "user", "content": user_input})
+            state.chat_history.append({"role": "assistant", "content": cap_msg})
+            state.log_history.append(
+                f"[PREP CAP] Blocked {_consecutive_prep[0]}th consecutive secure_an_advantage"
+            )
+            _consecutive_prep[0] = 0
+            return {
+                "turn_type": "pushback",
+                "move_id": "narrative_pushback",
+                "confidence": 1.0,
+                "narrative_reply": f"*{cap_msg}*",
+                "target_name": "",
+                "logs": [
+                    f"⛔ PREP CAP: Blocked secure_an_advantage — "
+                    f"{MAX_CONSECUTIVE_PREP}+ consecutive preps. "
+                    f"Must take a decisive action."
+                ],
+            }
+
+        # ══════════════════════════════════════════════════════
+        #  System 2: TACTICAL COOLDOWN — If the classified move
+        #  is in the forbidden_moves list (failed last turn),
+        #  reject it with a narrative pushback and force the
+        #  player to try a different approach.
+        # ══════════════════════════════════════════════════════
+        if move_id in _forbidden_moves and move_id not in (
+            "narrative_only", "narrative_pushback", "strike", "clash",
+            "enter_the_fray", "end_the_fight",  # Never block combat in-progress
+        ):
+            block_reasons = {
+                "heal": "Your supplies are spent and the wound resists further treatment. You must try a different approach.",
+                "resupply": "You've scoured every corner — there's nothing left to find here. Move on.",
+                "make_camp": "This place offers no more rest. The ground is cold and hostile.",
+                "gather_information": "You've learned all you can. The trail leads elsewhere.",
+                "compel": "They've stopped listening. Further words will only bring steel.",
+                "face_danger": "The same danger blocks you. You need a different approach.",
+                "secure_an_advantage": "You've prepared all you can. It's time to act.",
+            }
+            block_msg = block_reasons.get(
+                move_id,
+                "You are too shaken to try that again immediately. You must try a different approach.",
+            )
+            # Append a [System] note so both players and the simulation agent
+            # understand WHY the move was rejected.
+            system_note = (
+                f"[System: {move_id.replace('_', ' ').title()} is temporarily unavailable. "
+                f"You failed this move recently and must try a different approach first.]"
+            )
+            full_reply = f"*{block_msg}*\n\n{system_note}"
+            state.chat_history.append({"role": "user", "content": user_input})
+            state.chat_history.append({"role": "assistant", "content": full_reply})
+            state.log_history.append(f"[COOLDOWN] {move_id} is forbidden (failed last turn)")
+            return {
+                "turn_type": "pushback",
+                "move_id": "narrative_pushback",
+                "confidence": 1.0,
+                "narrative_reply": full_reply,
+                "forbidden_moves": list(_forbidden_moves),
+                "logs": [
+                    f"⛔ TACTICAL COOLDOWN: {move_id} forbidden (failed recently) "
+                    f"— narrative pushback. Forbidden list: {_forbidden_moves}"
+                ],
+            }
+
+        # ══════════════════════════════════════════════════════
+        #  MISS STATE INJECTION — If the last turn was a miss,
+        #  inject context so the fiction moves forward even if
+        #  the player tries to retry the exact same action.
+        # ══════════════════════════════════════════════════════
+        if _last_outcome_was_miss[0] and _last_miss_context[0]:
+            # Prepend the consequence context to the chat history so the
+            # LLM is aware the situation has changed since the miss.
+            miss_shift = (
+                f"[GM NOTE: The last action FAILED. The situation shifted: "
+                f"{_last_miss_context[0]}. The player cannot simply retry — "
+                f"something has changed.]"
+            )
+            if state.chat_history and state.chat_history[-1]["role"] == "assistant":
+                state.chat_history[-1]["content"] += f"\n\n{miss_shift}"
+            _last_outcome_was_miss[0] = False
+            _last_miss_context[0] = ""
+
         # ── Add to chat history ──
         state.chat_history.append({"role": "user", "content": user_input})
 
@@ -767,32 +1123,86 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
             reply = gm.respond_narrative(
                 user_input, state.log_history, hero.name, state.chat_history
             )
+            goal_note = f" [Goal: {presumed_goal}]" if presumed_goal else ""
             return {
                 "turn_type": "pushback",
                 "move_id": move_id,
                 "confidence": confidence,
                 "narrative_reply": reply or "",
-                "logs": [f"Pushback: {move_id}"],
+                "target_name": target_name,
+                "logs": [f"Pushback: {move_id}{goal_note}"],
             }
 
         if move_id == "narrative_only":
             reply = gm.respond_narrative(
                 user_input, state.log_history, hero.name, state.chat_history
             )
+            goal_note = f" [Goal: {presumed_goal}]" if presumed_goal else ""
+            logs = [f"Narrative: {move_id}{goal_note}"]
+
+            # ── RESOURCE GUARD: auto-deduct supply/health/spirit ──
+            # If perceive_intent flagged a resource_cost, deduct it even
+            # though no move was triggered. "I eat a ration" = supply -1.
+            if resource_cost and resource_cost != "none":
+                old_val = state.get_stat(resource_cost)
+                if old_val > 0:
+                    new_val = state.update_resource(resource_cost, -1)
+                    logs.append(f"⚙ Resource Guard: {resource_cost} -1 → {new_val}")
+                    # Append cost info to the narrative reply
+                    if reply:
+                        reply += f"\n\n*[{resource_cost.title()} -1 → {new_val}]*"
+                    # Trigger suffer chains if needed
+                    if resource_cost == "health" and new_val < old_val:
+                        suffer_msgs = process_suffer_chain("endure_harm", state, mechanics)
+                        logs.extend(suffer_msgs)
+                    elif resource_cost == "spirit" and new_val < old_val:
+                        suffer_msgs = process_suffer_chain("endure_stress", state, mechanics)
+                        logs.extend(suffer_msgs)
+                    elif resource_cost == "supply" and new_val == 0:
+                        suffer_msgs = process_suffer_chain("out_of_supply", state, mechanics)
+                        logs.extend(suffer_msgs)
+                else:
+                    logs.append(f"⚙ Resource Guard: {resource_cost} already at 0 — no deduction")
+
             return {
                 "turn_type": "narrative",
                 "move_id": move_id,
                 "confidence": confidence,
                 "narrative_reply": reply or "",
-                "logs": [f"Narrative: {move_id}"],
+                "target_name": target_name,
+                "logs": logs,
             }
 
+        # ── Clarification loop breaker ──
+        if confidence <= 0.8:
+            if _clarify_streak[0] >= MAX_CLARIFY_STREAK:
+                # Force breakout: use best-guess move, skip clarification
+                _clarify_streak[0] = 0
+                confidence = 1.0
+                goal_note = f" [Goal: {presumed_goal}]" if presumed_goal else ""
+                return {
+                    "turn_type": "move",
+                    "move_id": move_id,
+                    "confidence": confidence,
+                    "target_name": target_name,
+                    "logs": [
+                        f"Classified: {move_id} "
+                        f"(forced breakout after {MAX_CLARIFY_STREAK} ambiguous turns){goal_note}"
+                    ],
+                }
+            _clarify_streak[0] += 1
+        else:
+            _clarify_streak[0] = 0
+
         # ── Move triggered ──
+        goal_note = f" [Goal: {presumed_goal}]" if presumed_goal else ""
+        name_note = f" [Target: {target_name}]" if target_name else ""
         return {
             "turn_type": "move",
             "move_id": move_id,
             "confidence": confidence,
-            "logs": [f"Classified: {move_id} (confidence: {confidence:.0%})"],
+            "target_name": target_name,
+            "logs": [f"Classified: {move_id} (confidence: {confidence:.0%}){goal_note}{name_note}"],
         }
 
     # ── Node: clarify ──────────────────────────────────────────
@@ -824,7 +1234,7 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
 
         # Handle special no-roll moves that skip proposal
         if move_id == "turn_the_tide":
-            combat_track = state.get_track("combat")
+            combat_track = state.get_track("combat")  # smart default
             if not combat_track:
                 return {
                     "turn_type": "cancelled",
@@ -856,8 +1266,8 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                     "proposal_text": "No active vows to forsake.",
                     "logs": graph_state.get("logs", []) + ["Forsake: no vows"],
                 }
-            best_key = max(vow_tracks, key=lambda k: vow_tracks[k].progress_score)
-            vow = vow_tracks[best_key]
+            best_name = max(vow_tracks, key=lambda k: vow_tracks[k].progress_score)
+            vow = vow_tracks[best_name]
             spirit_cost = FORSAKE_VOW_SPIRIT_COST.get(vow.rank, 2)
             # Use interrupt to ask for confirmation
             answer = interrupt({
@@ -867,7 +1277,7 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 "spirit_cost": spirit_cost,
             })
             if answer and str(answer).lower() == "y":
-                state.remove_track(best_key)
+                state.remove_track("vow", best_name)
                 spirit_before = state.get_stat("spirit")
                 new_spirit = state.update_resource("spirit", -spirit_cost)
                 suffer_lines = []
@@ -981,7 +1391,11 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
             momentum_before = state.get_stat("momentum")
 
             changes = apply_resource_updates(state, result)
-            progress_msgs = handle_progress_effects(move_id, result, state, gm)
+            progress_msgs = handle_progress_effects(
+                move_id, result, state, gm,
+                user_input=graph_state.get("user_input", ""),
+                target_name=graph_state.get("target_name", ""),
+            )
             critical_msgs = apply_critical_progress_effects(move_id, result, state, gm)
             progress_msgs.extend(critical_msgs)
 
@@ -1031,6 +1445,19 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
             ptp_msgs = apply_pay_the_price(move_id, result, state, mechanics)
             if ptp_msgs:
                 suffer_msgs.extend(ptp_msgs)
+                # Track consecutive PtP streak for anti-zombie guard
+                _ptp_streak[0] += 1
+                if _ptp_streak[0] >= MAX_PTP_STREAK:
+                    mercy_bonus = 2
+                    state.update_resource("momentum", mercy_bonus)
+                    suffer_msgs.append(
+                        f"Mercy bounce: {_ptp_streak[0]} consecutive misses — "
+                        f"+{mercy_bonus} momentum -> {state.get_stat('momentum')}"
+                    )
+                    _ptp_streak[0] = 0
+            else:
+                # Reset streak on non-miss turns
+                _ptp_streak[0] = 0
 
             # Check game over
             if is_game_over(suffer_msgs):
@@ -1053,6 +1480,44 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
 
             logs.extend(mech_lines)
 
+            # ── MISS STATE INJECTION + TACTICAL COOLDOWN ──
+            is_miss = result.outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE)
+            miss_flag = False
+            if is_miss:
+                miss_flag = True
+                _last_outcome_was_miss[0] = True
+
+                # System 2: Add failed move to forbidden list
+                if move_id not in _forbidden_moves:
+                    _forbidden_moves.append(move_id)
+                    logs.append(f"⛔ COOLDOWN: {move_id} added to forbidden list")
+
+                # Generate a brief fiction shift so the player can't blindly retry.
+                ptp_context = ""
+                for msg in suffer_msgs:
+                    if "Pay the Price" in msg:
+                        ptp_context = msg
+                        break
+                if ptp_context:
+                    _last_miss_context[0] = ptp_context
+                else:
+                    miss_shifts = [
+                        "A new sound echoes from the darkness — something stirs",
+                        "The ground shifts beneath your feet, unstable and treacherous",
+                        "A shadow moves at the edge of your vision",
+                        "The wind changes, carrying an acrid scent of danger",
+                        "Your opponent presses the advantage, forcing you back",
+                        "Time slips — the opportunity has passed",
+                    ]
+                    _last_miss_context[0] = random.choice(miss_shifts)
+            else:
+                _last_outcome_was_miss[0] = False
+                _last_miss_context[0] = ""
+                # System 2: Clear forbidden list on a successful turn
+                if _forbidden_moves:
+                    logs.append(f"✅ COOLDOWN CLEARED: {_forbidden_moves}")
+                    _forbidden_moves.clear()
+
             # Log the turn
             state.log_history.append(f"Action: {graph_state['user_input']} -> {result.outcome.value}")
             state.chat_history.append({"role": "assistant", "content": story})
@@ -1066,6 +1531,8 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 "pending_moves": pending,
                 "logs": logs,
                 "game_over": game_over_flag,
+                "last_action_was_miss": miss_flag,
+                "forbidden_moves": list(_forbidden_moves),
                 "proposal_text": graph_state.get("proposal_text", "") + "\n\n" + "\n".join(mech_lines),
             }
 
@@ -1087,7 +1554,9 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 "game_over": game_over_flag,
             }
 
-        # Nothing to do (shouldn't happen normally)
+        # Edge-case guard: proposal was None and nothing is pending.
+        # Log the anomaly so it surfaces in simulation reports.
+        logs.append("WARNING: node_execute called with no proposal and no pending moves.")
         return {"pending_moves": [], "logs": logs}
 
     # ── Node: narrate ──────────────────────────────────────────
@@ -1106,7 +1575,89 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
             "logs": logs,
         }
 
+    # ══════════════════════════════════════════════════════════
+    #  System 3 — REACTION CHAIN: node_gm_move
+    #  On a MISS, instead of looping back to the player, the
+    #  GM describes a new threat / consequence.  The player
+    #  must react to the new situation on the next turn.
+    # ══════════════════════════════════════════════════════════
+    def node_gm_move(graph_state: GraphState) -> dict:
+        """Active GM: on a miss, the world fights back before returning control."""
+        logs = list(graph_state.get("logs", []))
+        existing_story = graph_state.get("story", "")
+
+        # Build an oracle seed for flavor
+        oracle_seed = "The world shifts"
+        if rulebook:
+            action_table = rulebook.get_oracle_table("action")
+            theme_table = rulebook.get_oracle_table("theme")
+            if (
+                action_table != ["Table not found."]
+                and theme_table != ["Table not found."]
+            ):
+                oracle_seed = (
+                    f"{random.choice(action_table)} + {random.choice(theme_table)}"
+                )
+
+        # Use the GM's LLM to generate a reactive narrative threat
+        recent_chat = state.chat_history[-6:] if state.chat_history else []
+        gm_move_prompt = (
+            "You are the GM for an Ironsworn dark-fantasy RPG. The player just FAILED their action.\n\n"
+            "Your job: describe a NEW threat, complication, or danger that the world throws at the "
+            "player AS A CONSEQUENCE of their failure. This is the world fighting back.\n\n"
+            "RULES:\n"
+            "- 2-3 sentences max.\n"
+            "- Be SPECIFIC: name the threat (a creature, a collapsing tunnel, a betrayal, weather).\n"
+            "- The threat must DEMAND a response — the player cannot ignore it.\n"
+            "- Do NOT resolve the threat. Leave it hanging so the player must react.\n"
+            "- Do NOT mention dice, stats, moves, or game mechanics.\n"
+            "- Stay in the dark, gritty, low-fantasy tone of Ironsworn.\n\n"
+            f"Oracle inspiration (use if helpful): {oracle_seed}\n"
+        )
+
+        try:
+            response = gm.client.chat.completions.create(
+                model=gm.model_name,
+                messages=[
+                    {"role": "system", "content": gm_move_prompt},
+                    *recent_chat,
+                    {"role": "user", "content": "Describe what happens next — the world's reaction."},
+                ],
+                temperature=0.9,
+                max_tokens=200,
+            )
+            gm_reaction = response.choices[0].message.content.strip()
+        except Exception:
+            gm_reaction = (
+                "The ground trembles. A new danger emerges from the shadows, "
+                "demanding your immediate attention."
+            )
+
+        logs.append(f"⚔ GM MOVE: {gm_reaction[:120]}...")
+
+        # Inject into chat history so the player's next turn reacts to this
+        state.chat_history.append({"role": "assistant", "content": gm_reaction})
+        state.log_history.append(f"GM Move: {gm_reaction[:200]}")
+
+        combined_story = existing_story
+        if combined_story:
+            combined_story += f"\n\n---\n\n*The world reacts:* {gm_reaction}"
+        else:
+            combined_story = f"*The world reacts:* {gm_reaction}"
+
+        return {
+            "story": combined_story,
+            "logs": logs,
+        }
+
     # ── Routing functions ──────────────────────────────────────
+
+    def after_check_vitality(graph_state: GraphState) -> str:
+        """Route after vitality check: death pending → execute, else → parse."""
+        pending = graph_state.get("pending_moves", [])
+        if pending:
+            return "execute"  # Death/desolation move queued
+        return "parse"
 
     def after_parse(graph_state: GraphState) -> str:
         """Route after node_parse based on turn type and confidence."""
@@ -1126,12 +1677,16 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
         return "execute"
 
     def after_execute(graph_state: GraphState) -> str:
-        """Route after node_execute: loop on pending, end on game_over, else narrate."""
+        """Route after node_execute: pending → loop, game_over → game_over node,
+        miss → gm_move (reaction chain), else → narrate."""
         if graph_state.get("game_over"):
-            return END
+            return "game_over"
         pending = graph_state.get("pending_moves", [])
         if pending:
             return "execute"
+        # System 3: On a miss, route to GM move instead of narrate
+        if graph_state.get("last_action_was_miss"):
+            return "gm_move"
         return "narrate"
 
     # ── Build the StateGraph ───────────────────────────────────
@@ -1139,14 +1694,22 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
     graph = StateGraph(GraphState)
 
     # Add nodes
+    graph.add_node("check_vitality", node_check_vitality)
     graph.add_node("parse", node_parse)
     graph.add_node("clarify", node_clarify)
     graph.add_node("propose", node_propose)
     graph.add_node("execute", node_execute)
     graph.add_node("narrate", node_narrate)
+    graph.add_node("gm_move", node_gm_move)
+    graph.add_node("game_over", node_game_over)
 
-    # Add edges
-    graph.add_edge(START, "parse")
+    # Add edges: START → check_vitality
+    graph.add_edge(START, "check_vitality")
+
+    graph.add_conditional_edges("check_vitality", after_check_vitality, {
+        "execute": "execute",
+        "parse": "parse",
+    })
 
     graph.add_conditional_edges("parse", after_parse, {
         "propose": "propose",
@@ -1164,10 +1727,13 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
     graph.add_conditional_edges("execute", after_execute, {
         "execute": "execute",
         "narrate": "narrate",
-        END: END,
+        "gm_move": "gm_move",
+        "game_over": "game_over",
     })
 
     graph.add_edge("narrate", END)
+    graph.add_edge("gm_move", END)
+    graph.add_edge("game_over", END)
 
     # Compile with checkpointer for interrupt support
     checkpointer = MemorySaver()

@@ -115,7 +115,7 @@ class TestSnapshotWithProgressTracks(unittest.TestCase):
 
     def test_snapshot_preserves_progress_tracks(self):
         track = ProgressTrack(name="Foe", rank=Rank.DANGEROUS, ticks=16, track_type="combat")
-        self.state.set_track("combat", track)
+        self.state.set_track("combat", "Foe", track)
         snapshot = self.state.create_snapshot()
 
         # Mutate after snapshot
@@ -129,43 +129,28 @@ class TestSnapshotWithProgressTracks(unittest.TestCase):
     def test_snapshot_preserves_multiple_tracks(self):
         combat = ProgressTrack(name="Foe", rank=Rank.DANGEROUS, ticks=8, track_type="combat")
         vow = ProgressTrack(name="Iron Vow", rank=Rank.FORMIDABLE, ticks=20, track_type="vow")
-        self.state.set_track("combat", combat)
-        self.state.set_track("vow:1", vow)
+        self.state.set_track("combat", "Foe", combat)
+        self.state.set_track("vow", "Iron Vow", vow)
         snapshot = self.state.create_snapshot()
 
         # Remove tracks after snapshot
-        self.state.remove_track("combat")
-        self.state.remove_track("vow:1")
+        self.state.remove_track("combat", "Foe")
+        self.state.remove_track("vow", "Iron Vow")
         self.assertEqual(len(self.state.progress_tracks), 0)
 
         # Restore
         self.state.load_snapshot(snapshot)
-        self.assertEqual(len(self.state.progress_tracks), 2)
+        self.assertEqual(len(self.state.progress_tracks), 2)  # 2 type buckets
         self.assertEqual(self.state.get_track("combat").name, "Foe")
-        self.assertEqual(self.state.get_track("vow:1").name, "Iron Vow")
-        self.assertEqual(self.state.get_track("vow:1").ticks, 20)
-
-    def test_snapshot_preserves_next_vow_id(self):
-        self.state.create_vow_key()  # vow:1
-        self.state.create_vow_key()  # vow:2
-        snapshot = self.state.create_snapshot()
-
-        # Generate more keys after snapshot
-        self.state.create_vow_key()  # vow:3
-        self.assertEqual(self.state._next_vow_id, 3)
-
-        # Restore
-        self.state.load_snapshot(snapshot)
-        self.assertEqual(self.state._next_vow_id, 2)
-        # Next key should be vow:3 again
-        self.assertEqual(self.state.create_vow_key(), "vow:3")
+        self.assertEqual(self.state.get_track("vow", "Iron Vow").name, "Iron Vow")
+        self.assertEqual(self.state.get_track("vow", "Iron Vow").ticks, 20)
 
     def test_snapshot_restores_empty_tracks(self):
         snapshot = self.state.create_snapshot()
 
         # Add a track after snapshot
         track = ProgressTrack(name="Foe", rank=Rank.DANGEROUS, track_type="combat")
-        self.state.set_track("combat", track)
+        self.state.set_track("combat", "Foe", track)
         self.assertEqual(len(self.state.progress_tracks), 1)
 
         # Restore to empty
@@ -176,11 +161,10 @@ class TestSnapshotWithProgressTracks(unittest.TestCase):
         snapshot = self.state.create_snapshot()
         self.assertIsInstance(snapshot.extra_data, dict)
         self.assertIn("progress_tracks", snapshot.extra_data)
-        self.assertIn("next_vow_id", snapshot.extra_data)
 
     def test_snapshot_tracks_are_deep_copy(self):
         track = ProgressTrack(name="Foe", rank=Rank.DANGEROUS, ticks=8, track_type="combat")
-        self.state.set_track("combat", track)
+        self.state.set_track("combat", "Foe", track)
         snapshot = self.state.create_snapshot()
 
         # Mutate original track — should NOT affect snapshot
@@ -193,13 +177,13 @@ class TestSnapshotWithProgressTracks(unittest.TestCase):
         self.state.update_resource("health", -3)
         self.state.character.debilities.add(Condition.WOUNDED)
         track = ProgressTrack(name="Foe", rank=Rank.DANGEROUS, ticks=24, track_type="combat")
-        self.state.set_track("combat", track)
+        self.state.set_track("combat", "Foe", track)
         snapshot = self.state.create_snapshot()
 
         # Mutate everything
         self.state.update_resource("health", -2)
         self.state.character.debilities.add(Condition.SHAKEN)
-        self.state.remove_track("combat")
+        self.state.remove_track("combat", "Foe")
 
         # Restore
         self.state.load_snapshot(snapshot)
@@ -218,11 +202,10 @@ class TestSnapshotWithProgressTracks(unittest.TestCase):
             chat_history=[],
             # no extra_data — defaults to {}
         )
-        self.state.set_track("combat", ProgressTrack(name="Foe", rank=Rank.DANGEROUS, track_type="combat"))
+        self.state.set_track("combat", "Foe", ProgressTrack(name="Foe", rank=Rank.DANGEROUS, track_type="combat"))
         self.state.load_snapshot(old_snapshot)
         # Tracks should be cleared since snapshot had no track data
         self.assertEqual(len(self.state.progress_tracks), 0)
-        self.assertEqual(self.state._next_vow_id, 0)
 
 
 # =====================================================================
