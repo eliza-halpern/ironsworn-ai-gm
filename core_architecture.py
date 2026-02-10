@@ -153,11 +153,11 @@ class IGameMaster(ABC):
         user_input: str,
         rulebook: IRulebook,
         chat_history: Optional[List[Dict[str, str]]] = None,
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Step 1: Classification.
         Decides IF a move triggers and WHICH one.
-        Returns move_id (e.g. 'face_danger').
+        Returns dict with 'move_id' (e.g. 'face_danger') and 'confidence' (0.0-1.0).
         chat_history: recent conversation for context (user/assistant messages).
         """
         pass

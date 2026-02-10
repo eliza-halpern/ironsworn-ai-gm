@@ -150,7 +150,7 @@ class TestNarrativeCuesResolveProgressRoll(unittest.TestCase):
 
 
 class TestNarrativeCuesStateBased(unittest.TestCase):
-    """Tests for state-based cues appended in resolve_move (main.py).
+    """Tests for state-based cues appended in resolve_move (phase1_graph.py).
     We test the logic by simulating the state and calling the cue-generation
     logic directly rather than running the full LLM pipeline.
     """
@@ -171,7 +171,7 @@ class TestNarrativeCuesStateBased(unittest.TestCase):
         )
 
     def _append_state_cues(self, state, result):
-        """Replicates the state-cue logic from resolve_move in main.py."""
+        """Replicates the state-cue logic from resolve_move in phase1_graph.py."""
         if state.get_stat("health") <= 1:
             result.narrative_cues.append("Hero is badly wounded and vulnerable.")
         if state.get_stat("spirit") <= 1:

@@ -35,7 +35,7 @@
 
 ```bash
 # From project root, with .env containing OPENAI_API_KEY
-python main.py
+python main_rich.py
 ```
 
 Then try: an action phrase (e.g. "I sneak closer"), then a narrative line (e.g. "What do they look like?"), then `quit`.

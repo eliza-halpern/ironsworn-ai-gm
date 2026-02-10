@@ -241,7 +241,7 @@ class TestIGameMasterDefaults(unittest.TestCase):
 
         class MinimalGM(IGameMaster):
             def perceive_intent(self, user_input, rulebook, chat_history=None):
-                return "narrative_only"
+                return {"move_id": "narrative_only", "confidence": 1.0}
 
             def propose_action(self, move_id, state):
                 return None

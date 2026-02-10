@@ -55,8 +55,8 @@ from phase1_models import IronswornGameState
 from phase1_mechanics import IronswornMechanics, ORACLE_LIKELIHOODS
 from phase1_agent import IronswornGMAgent
 
-# Import the new functions from main
-from main import (
+# Import the game mechanics functions from phase1_graph
+from phase1_graph import (
     trigger_suffer_move,
     process_suffer_chain,
     add_miss_consequences,
@@ -478,7 +478,7 @@ class TestProcessSufferChain(unittest.TestCase):
             call_count[0] += 1
             return [f"   msg {call_count[0]}"], "face_death"  # Always chain
 
-        with patch("main.trigger_suffer_move", side_effect=always_chains):
+        with patch("phase1_graph.trigger_suffer_move", side_effect=always_chains):
             msgs = process_suffer_chain("endure_harm", self.state, self.mechanics, max_depth=3)
 
         self.assertEqual(call_count[0], 3)  # Stopped at max_depth

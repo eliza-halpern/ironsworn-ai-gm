@@ -2,3 +2,4 @@ openai
 pydantic
 python-dotenv
 langfuse
+langgraph>=0.2

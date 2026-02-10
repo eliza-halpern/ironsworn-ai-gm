@@ -1,7 +1,7 @@
 import os
 import json
 import random
-from typing import List, Optional, Dict
+from typing import Any, List, Optional, Dict
 from langfuse.openai import OpenAI
 from langfuse import observe
 
@@ -133,9 +133,10 @@ class IronswornGMAgent(IGameMaster):
         user_input: str,
         rulebook: IRulebook,
         chat_history: Optional[List[Dict[str, str]]] = None,
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
-        Step 1: Classify the user's input into a Move ID.
+        Step 1: Classify the user's input into a Move ID with confidence score.
+        Returns dict: {"move_id": str, "confidence": float}
         """
         system_prompt = (
             "You are an expert Referee for the Ironsworn RPG. "
@@ -200,15 +201,18 @@ class IronswornGMAgent(IGameMaster):
             "rarely safe enough to be narrative_only.\n\n"
             "When neither combat intent, travel, nor any other risky action is present, return 'narrative_only'. "
             "Let the fiction breathe — but never ignore a player's intent to fight or travel.\n\n"
-            "RESPOND WITH EXACTLY ONE MOVE ID FROM THE LIST ABOVE, OR 'narrative_only', "
-            "OR 'narrative_pushback' (for absurd/impossible/tone-breaking inputs).\n"
-            "Do NOT write a story, sentence, or explanation. Output a single token like: strike\n"
-            "VALID OUTPUTS: face_danger, secure_an_advantage, gather_information, "
+            "RESPOND WITH A JSON OBJECT containing:\n"
+            '  "move_id": one Move ID from the list below (or "narrative_only" or "narrative_pushback")\n'
+            '  "confidence": a float 0.0-1.0 indicating how certain you are of this classification\n'
+            "Use high confidence (>0.8) when the player's intent is clear and unambiguous.\n"
+            "Use lower confidence (<=0.8) when the input could map to multiple moves.\n\n"
+            "VALID move_id VALUES: face_danger, secure_an_advantage, gather_information, "
             "enter_the_fray, strike, clash, end_the_fight, battle, compel, sojourn, "
             "heal, resupply, make_camp, undertake_a_journey, reach_your_destination, "
             "forge_a_bond, test_your_bond, draw_the_circle, turn_the_tide, "
             "swear_an_iron_vow, fulfill_your_vow, forsake_your_vow, narrative_only, "
-            "narrative_pushback"
+            "narrative_pushback\n\n"
+            'Example: {"move_id": "strike", "confidence": 0.95}'
         )
         recent = self._recent_chat(chat_history)
         messages = [
@@ -220,24 +224,34 @@ class IronswornGMAgent(IGameMaster):
         response = self.client.chat.completions.create(
             model=self.model_name,
             messages=messages,
+            response_format={"type": "json_object"},
             temperature=0.0,  # Deterministic classification
-            max_tokens=20,  # Prevent narrative generation — move IDs are short
+            max_tokens=60,
         )
 
-        raw = response.choices[0].message.content.strip().lower()
+        raw_text = response.choices[0].message.content.strip()
 
-        # Validate: if the LLM returned something other than a known move_id,
-        # extract any known move_id from the response, or fall back to narrative_only.
-        if raw in self.move_mappings or raw in ("narrative_only", "narrative_pushback"):
-            return raw
+        # Parse JSON response
+        try:
+            data = json.loads(raw_text)
+            move_id = data.get("move_id", "narrative_only").strip().lower()
+            confidence = float(data.get("confidence", 0.5))
+        except (json.JSONDecodeError, ValueError, TypeError):
+            # Fallback: try to extract a move_id from raw text
+            move_id = raw_text.strip().lower()
+            confidence = 0.5
+
+        # Validate: ensure move_id is known
+        if move_id in self.move_mappings or move_id in ("narrative_only", "narrative_pushback"):
+            return {"move_id": move_id, "confidence": confidence}
 
         # Fuzzy recovery: check if a known move_id appears in the response
         for known_move in self.move_mappings:
-            if known_move in raw:
-                return known_move
+            if known_move in move_id:
+                return {"move_id": known_move, "confidence": 0.5}
 
         # If we can't identify a valid move, treat as narrative
-        return "narrative_only"
+        return {"move_id": "narrative_only", "confidence": 0.5}
 
     @observe(name="propose_action")
     def propose_action(
