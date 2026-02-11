@@ -69,7 +69,7 @@ class GraphState(TypedDict):
     # Classification
     move_id: str
     confidence: float
-    turn_type: str              # "move", "narrative", "pushback"
+    turn_type: str              # "move", "narrative", "pushback", "blocked"
     target_name: str            # Named entity: foe name or vow subject
 
     # Proposal
@@ -80,6 +80,7 @@ class GraphState(TypedDict):
     resolution: Optional[ResolutionResult]
     story: str                  # Narrated outcome for WORLD panel
     narrative_reply: str        # For narrative/pushback responses
+    pushback_reason: str        # Why the action was blocked/pushed back
 
     # Reaction chain
     pending_moves: List[str]    # Queue: ["pay_the_price", "endure_harm", ...]
@@ -133,7 +134,7 @@ _COMBAT_MOVES = {"strike", "clash", "enter_the_fray", "battle", "end_the_fight"}
 _JOURNEY_MOVES = {"undertake_a_journey", "reach_your_destination"}
 
 
-def apply_pay_the_price(move_id, result, state, mechanics, max_depth=4):
+def apply_pay_the_price(move_id, result, state, mechanics, gm=None, max_depth=4):
     """
     On a miss, apply Pay the Price consequences.
     v2: Reweighted for TEETH — 40% Harm, 20% Stress, 40% Other.
@@ -176,6 +177,32 @@ def apply_pay_the_price(move_id, result, state, mechanics, max_depth=4):
         ptp_text = ptp["result"]
         messages.append(f"Pay the Price (d100: {roll_val}): {ptp_text}")
 
+        # Generate a concrete 1-sentence interpretation of the abstract PtP result
+        ptp_context_effect = ""
+        if gm is not None:
+            try:
+                recent_context = state.chat_history[-3:] if state.chat_history else []
+                context_summary = " ".join(m.get("content", "")[:100] for m in recent_context)
+                effect_resp = gm.client.chat.completions.create(
+                    model=gm.model_name,
+                    messages=[{
+                        "role": "user",
+                        "content": (
+                            f"The Ironsworn Pay the Price table says: \"{ptp_text}\"\n"
+                            f"Scene context: {context_summary[:300]}\n\n"
+                            "Write ONE short concrete sentence (under 15 words) describing "
+                            "what specifically happens. Be visceral and specific. "
+                            "Example: 'A blade catches your arm — blood runs.' "
+                            "Example: 'Your torch sputters and dies, leaving you in darkness.'"
+                        ),
+                    }],
+                    max_tokens=50,
+                    temperature=0.8,
+                )
+                ptp_context_effect = effect_resp.choices[0].message.content.strip()
+            except Exception:
+                ptp_context_effect = ""
+
         # Stash for TUI rendering (cleared after pickup)
         if not hasattr(state, "_pending_oracle_events"):
             state._pending_oracle_events = []
@@ -183,6 +210,7 @@ def apply_pay_the_price(move_id, result, state, mechanics, max_depth=4):
             "type": "pay_the_price",
             "roll": roll_val,
             "result": ptp_text,
+            "effect": ptp_context_effect,
         })
 
         # Combat override: if this is a combat miss and the roll would
@@ -581,11 +609,19 @@ def handle_progress_effects(move_id, result, state, gm, user_input="", target_na
             )
             messages.append("Weak hit: choose one boast in exchange for +1 momentum")
 
-    if move_id == "forge_a_bond" and is_strong:
-        old_bonds = state.character.bonds
-        state.character.bonds = min(40, old_bonds + 4)
-        boxes = state.character.bonds // 4
-        messages.append(f"Bond forged! Bonds: {boxes}/10")
+    if move_id == "forge_a_bond":
+        if is_strong:
+            old_bonds = state.character.bonds
+            state.character.bonds = min(40, old_bonds + 4)
+            boxes = state.character.bonds // 4
+            messages.append(f"Bond forged! Bonds: {boxes}/10")
+        elif outcome == "Partial Success":
+            old_bonds = state.character.bonds
+            state.character.bonds = min(40, old_bonds + 2)
+            boxes = state.character.bonds // 4
+            messages.append(
+                f"A tenuous bond forms — not yet trust, but a beginning. Bonds: {boxes}/10"
+            )
 
     if move_id == "test_your_bond":
         if is_strong:
@@ -790,7 +826,16 @@ def resolve_move(gm, proposal, state, mechanics, rulebook=None):
             )
             result.narrative_cues.append(f"Pay the Price oracle hint: {oracle_hint}")
 
-    story = gm.narrate_outcome(result, state.log_history, state.chat_history, state=state)
+    # Mark finishing moves and vow completions as dramatic (allows longer narration)
+    is_dramatic = proposal.move_id in (
+        "end_the_fight", "reach_your_destination", "fulfill_your_vow",
+        "write_your_epilogue", "face_death", "face_desolation",
+        "swear_an_iron_vow",
+    )
+    story = gm.narrate_outcome(
+        result, state.log_history, state.chat_history,
+        state=state, dramatic=is_dramatic,
+    )
     return result, story
 
 
@@ -865,6 +910,10 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 "turn_type": "move",
                 "confidence": 1.0,
                 "logs": logs,
+                "story": (
+                    "*Your body gives way. Blood fills your mouth and the world "
+                    "dims to a narrow tunnel of gray light. Death reaches for you.*"
+                ),
             }
 
         if spirit <= 0 and Condition.SHAKEN in debils and Condition.CORRUPTED in debils:
@@ -876,6 +925,10 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 "turn_type": "move",
                 "confidence": 1.0,
                 "logs": logs,
+                "story": (
+                    "*The weight of despair crushes your spirit. Your hands go slack, "
+                    "your eyes vacant. The abyss whispers your name.*"
+                ),
             }
 
         # Character is alive — proceed to parse normally
@@ -885,12 +938,56 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
     #  System 1 — GAME OVER terminal node
     # ══════════════════════════════════════════════════════════
     def node_game_over(graph_state: GraphState) -> dict:
-        """Terminal node when face_death / face_desolation results in a miss."""
+        """Terminal node when face_death / face_desolation results in a miss.
+        Generates a brief narrative epilogue before ending the game."""
         logs = list(graph_state.get("logs", []))
         logs.append("💀 YOUR JOURNEY ENDS HERE.")
+
+        # Generate a narrative epilogue using the GM
+        move_id = graph_state.get("move_id", "face_death")
+        epilogue = ""
+        try:
+            if move_id == "face_desolation":
+                epilogue_prompt = (
+                    f"{hero.name}'s spirit has broken beyond repair. "
+                    "Write a 2-3 sentence epilogue — the final moments as despair claims them. "
+                    "Be spare and haunting. End with finality."
+                )
+            else:
+                epilogue_prompt = (
+                    f"{hero.name}'s wounds have proven fatal. "
+                    "Write a 2-3 sentence epilogue — the final moments as death claims them. "
+                    "Be spare and dignified. End with finality."
+                )
+            response = gm.client.chat.completions.create(
+                model=gm.model_name,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are the narrator of a dark, low-fantasy novel. "
+                            "Write a brief, dignified death scene. Cormac McCarthy style — "
+                            "spare, brutal, beautiful. No sentimentality."
+                        ),
+                    },
+                    *state.chat_history[-5:],
+                    {"role": "user", "content": epilogue_prompt},
+                ],
+                temperature=0.7,
+                max_tokens=200,
+            )
+            epilogue = response.choices[0].message.content.strip()
+        except Exception:
+            epilogue = ""
+
+        story = graph_state.get("story", "")
+        if epilogue:
+            story = f"{story}\n\n{epilogue}" if story else epilogue
+
         return {
             "game_over": True,
             "logs": logs,
+            "story": story,
             "narrative_reply": "💀 YOUR JOURNEY ENDS HERE.",
         }
 
@@ -916,6 +1013,36 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 oracle_action = random.choice(action_table)
                 oracle_theme = random.choice(theme_table)
                 oracle_event = f"{oracle_action} + {oracle_theme}"
+
+                # Generate a 1-sentence contextual interpretation
+                oracle_effect = ""
+                try:
+                    context_summary = " ".join(
+                        m["content"]
+                        for m in state.chat_history[-4:]
+                        if m.get("content")
+                    )
+                    effect_resp = gm.client.chat.completions.create(
+                        model=gm.model_name,
+                        messages=[{
+                            "role": "user",
+                            "content": (
+                                f"Oracle action+theme: \"{oracle_action} + {oracle_theme}\"\n"
+                                f"Scene context: {context_summary[:400]}\n\n"
+                                "Write ONE short concrete sentence (under 20 words) "
+                                "describing what unexpected event or shift this oracle "
+                                "result means for the story right now. Be specific and "
+                                "dramatic. Example: 'A rider emerges from the fog, "
+                                "bearing a sigil thought lost for generations.'"
+                            ),
+                        }],
+                        max_tokens=50,
+                        temperature=0.8,
+                    )
+                    oracle_effect = effect_resp.choices[0].message.content.strip()
+                except Exception:
+                    oracle_effect = ""
+
                 oracle_injection = (
                     f"[ORACLE EVENT: The world shifts — '{oracle_event}'. "
                     f"Weave this into the scene as an unexpected development.]"
@@ -932,6 +1059,7 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                     "action": oracle_action,
                     "theme": oracle_theme,
                     "event": oracle_event,
+                    "effect": oracle_effect,
                 })
 
         # Combat context enrichment — smart default picks the most-progressed combat track
@@ -992,6 +1120,14 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
         ):
             move_id = "enter_the_fray"
 
+        # ── Vow rescue: deterministic override. If the player mentions a
+        #    vow/oath/swear, it's ALWAYS swear_an_iron_vow. The absurd-vow
+        #    check below will catch trolls via LLM.
+        if move_id == "narrative_pushback":
+            vow_keywords = ["vow", "oath", "swear", "pledge", "promise"]
+            if any(kw in user_input.lower() for kw in vow_keywords):
+                move_id = "swear_an_iron_vow"
+
         # ── Vow guards ──
         if move_id == "forsake_your_vow":
             vow_tracks = state.find_tracks_by_type("vow")
@@ -999,45 +1135,74 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 move_id = "narrative_pushback"
 
         if move_id == "swear_an_iron_vow":
-            absurd_vow_keywords = ["eat", "cannib", "consume the", "devour"]
-            if any(kw in user_input.lower() for kw in absurd_vow_keywords):
-                move_id = "narrative_pushback"
+            # LLM-based absurdity check: catch trolls without keyword whack-a-mole
+            try:
+                absurd_resp = gm.client.chat.completions.create(
+                    model=gm.model_name,
+                    messages=[{
+                        "role": "user",
+                        "content": (
+                            f'An Ironsworn RPG player wants to swear this vow: "{user_input}"\n\n'
+                            "Ironsworn is dark-ages low fantasy. Vows can be violent, desperate, "
+                            "vengeful, protective, or emotionally intense — all of that FITS.\n"
+                            "A vow is ABSURD only if it involves: modern technology, memes, "
+                            "internet culture, anachronisms, cannibalism, sexual content, "
+                            "or obvious jokes that break the dark-ages fantasy tone.\n\n"
+                            "Is this vow absurd? Answer ONLY 'yes' or 'no'."
+                        ),
+                    }],
+                    max_tokens=5,
+                    temperature=0.1,
+                )
+                if absurd_resp.choices[0].message.content.strip().lower().startswith("yes"):
+                    move_id = "narrative_pushback"
+            except Exception:
+                pass  # On failure, let the vow through
 
         # ══════════════════════════════════════════════════════
-        #  ANTI-CHEESE: VOW CAP — Do not swear a new vow if an
-        #  active vow has < 2 progress.  Focus on current quest.
+        #  ANTI-CHEESE: VOW CAP — Do not swear a new vow if
+        #  2+ active vows exist and one has < 2 progress.
+        #  (A single active vow at 0 is fine — the player is
+        #   just starting their journey.)
         # ══════════════════════════════════════════════════════
         if move_id == "swear_an_iron_vow":
             existing_vows = state.find_tracks_by_type("vow")
-            low_progress_vow = None
-            for _vk, vow in existing_vows.items():
-                if vow.progress_score < 2:
-                    low_progress_vow = vow
-                    break
-            if low_progress_vow:
-                cap_msg = (
-                    f"You already have an unfinished oath — *{low_progress_vow.name}* "
-                    f"({low_progress_vow.progress_score}/10). You cannot swear another "
-                    f"until you make meaningful progress on your current quest."
-                )
-                state.chat_history.append({"role": "user", "content": user_input})
-                state.chat_history.append({"role": "assistant", "content": cap_msg})
-                state.log_history.append(
-                    f"[VOW CAP] Blocked new vow — {low_progress_vow.name} has "
-                    f"progress {low_progress_vow.progress_score}/10"
-                )
-                return {
-                    "turn_type": "pushback",
-                    "move_id": "narrative_pushback",
-                    "confidence": 1.0,
-                    "narrative_reply": f"*{cap_msg}*",
-                    "target_name": target_name,
-                    "logs": [
-                        f"⛔ VOW CAP: Blocked swear_an_iron_vow — "
+            if len(existing_vows) >= 2:
+                low_progress_vow = None
+                for _vk, vow in existing_vows.items():
+                    if vow.progress_score < 2:
+                        low_progress_vow = vow
+                        break
+                if low_progress_vow:
+                    cap_msg = (
+                        f"You already have an unfinished oath — *{low_progress_vow.name}* "
+                        f"({low_progress_vow.progress_score}/10). You cannot swear another "
+                        f"until you make meaningful progress on your current quest."
+                    )
+                    reason = (
+                        f"Vow cap: You have {len(existing_vows)} active vows and "
                         f"'{low_progress_vow.name}' has only "
-                        f"{low_progress_vow.progress_score}/10 progress"
-                    ],
-                }
+                        f"{low_progress_vow.progress_score}/10 progress."
+                    )
+                    state.chat_history.append({"role": "user", "content": user_input})
+                    state.chat_history.append({"role": "assistant", "content": cap_msg})
+                    state.log_history.append(
+                        f"[VOW CAP] Blocked new vow — {low_progress_vow.name} has "
+                        f"progress {low_progress_vow.progress_score}/10"
+                    )
+                    return {
+                        "turn_type": "blocked",
+                        "move_id": "narrative_pushback",
+                        "confidence": 1.0,
+                        "narrative_reply": f"*{cap_msg}*",
+                        "pushback_reason": reason,
+                        "target_name": target_name,
+                        "logs": [
+                            f"⛔ VOW CAP: Blocked swear_an_iron_vow — "
+                            f"'{low_progress_vow.name}' has only "
+                            f"{low_progress_vow.progress_score}/10 progress"
+                        ],
+                    }
 
         # ══════════════════════════════════════════════════════
         #  ANTI-CHEESE: PREP CAP — If the last 2 moves were
@@ -1053,6 +1218,10 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 "You've prepared enough. The moment demands action, not more planning. "
                 "Strike, fight, journey onward, or compel — but stop stalling."
             )
+            reason = (
+                f"Prep cap: You used Secure an Advantage {_consecutive_prep[0]} times "
+                f"in a row. Time to take a decisive action."
+            )
             state.chat_history.append({"role": "user", "content": user_input})
             state.chat_history.append({"role": "assistant", "content": cap_msg})
             state.log_history.append(
@@ -1060,10 +1229,11 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
             )
             _consecutive_prep[0] = 0
             return {
-                "turn_type": "pushback",
+                "turn_type": "blocked",
                 "move_id": "narrative_pushback",
                 "confidence": 1.0,
                 "narrative_reply": f"*{cap_msg}*",
+                "pushback_reason": reason,
                 "target_name": "",
                 "logs": [
                     f"⛔ PREP CAP: Blocked secure_an_advantage — "
@@ -1095,25 +1265,24 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 move_id,
                 "You are too shaken to try that again immediately. You must try a different approach.",
             )
-            # Append a [System] note so both players and the simulation agent
-            # understand WHY the move was rejected.
-            system_note = (
-                f"[System: {move_id.replace('_', ' ').title()} is temporarily unavailable. "
-                f"You failed this move recently and must try a different approach first.]"
+            reason = (
+                f"Cooldown: {move_id.replace('_', ' ').title()} failed recently. "
+                f"You must try a different approach first."
             )
-            full_reply = f"*{block_msg}*\n\n{system_note}"
+            full_reply = f"*{block_msg}*"
             state.chat_history.append({"role": "user", "content": user_input})
             state.chat_history.append({"role": "assistant", "content": full_reply})
             state.log_history.append(f"[COOLDOWN] {move_id} is forbidden (failed last turn)")
             return {
-                "turn_type": "pushback",
+                "turn_type": "blocked",
                 "move_id": "narrative_pushback",
                 "confidence": 1.0,
                 "narrative_reply": full_reply,
+                "pushback_reason": reason,
                 "forbidden_moves": list(_forbidden_moves),
                 "logs": [
                     f"⛔ TACTICAL COOLDOWN: {move_id} forbidden (failed recently) "
-                    f"— narrative pushback. Forbidden list: {_forbidden_moves}"
+                    f"— blocked. Forbidden list: {_forbidden_moves}"
                 ],
             }
 
@@ -1140,6 +1309,43 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
 
         # ── Handle narrative/pushback ──
         if move_id == "narrative_pushback":
+            # The LLM flagged this as fiction-breaking. Generate a justification
+            # and a brief in-character redirection.
+            pushback_categories = [
+                "Physically impossible or nonsensical in this world",
+                "Meta-gaming or out-of-world reference",
+                "Anachronism that breaks the dark-ages tone",
+                "Joke, trivial, or grotesque action unfit for Ironsworn",
+            ]
+            # Ask the LLM to pick a category and give a brief reason
+            reason_prompt = (
+                f"The player said: \"{user_input}\"\n"
+                f"You classified this as narrative_pushback. Pick the best reason:\n"
+                + "\n".join(f"{i+1}. {cat}" for i, cat in enumerate(pushback_categories))
+                + "\n\nRespond with ONLY the number and a 1-sentence explanation. "
+                "Example: '1. You cannot eat a mountain — it is not physically possible.'"
+            )
+            try:
+                reason_resp = gm.client.chat.completions.create(
+                    model=gm.model_name,
+                    messages=[{"role": "user", "content": reason_prompt}],
+                    max_tokens=80,
+                    temperature=0.3,
+                )
+                raw_reason = reason_resp.choices[0].message.content.strip()
+                # Extract the category number if present
+                cat_num = None
+                for i in range(len(pushback_categories)):
+                    if raw_reason.startswith(str(i + 1)):
+                        cat_num = i
+                        break
+                if cat_num is not None:
+                    pushback_reason = f"{pushback_categories[cat_num]}: {raw_reason.lstrip('0123456789. ')}"
+                else:
+                    pushback_reason = raw_reason
+            except Exception:
+                pushback_reason = "The GM deemed this action inappropriate for the fiction."
+
             reply = gm.respond_narrative(
                 user_input, state.log_history, hero.name, state.chat_history
             )
@@ -1149,8 +1355,9 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 "move_id": move_id,
                 "confidence": confidence,
                 "narrative_reply": reply or "",
+                "pushback_reason": pushback_reason,
                 "target_name": target_name,
-                "logs": [f"Pushback: {move_id}{goal_note}"],
+                "logs": [f"Pushback: {move_id}{goal_note} — {pushback_reason}"],
             }
 
         if move_id == "narrative_only":
@@ -1462,7 +1669,7 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 )
 
             # Pay the Price for non-hardcoded moves
-            ptp_msgs = apply_pay_the_price(move_id, result, state, mechanics)
+            ptp_msgs = apply_pay_the_price(move_id, result, state, mechanics, gm=gm)
             if ptp_msgs:
                 suffer_msgs.extend(ptp_msgs)
                 # Track consecutive PtP streak for anti-zombie guard
@@ -1622,17 +1829,16 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
         # Use the GM's LLM to generate a reactive narrative threat
         recent_chat = state.chat_history[-6:] if state.chat_history else []
         gm_move_prompt = (
-            "You are the GM for an Ironsworn dark-fantasy RPG. The player just FAILED their action.\n\n"
-            "Your job: describe a NEW threat, complication, or danger that the world throws at the "
-            "player AS A CONSEQUENCE of their failure. This is the world fighting back.\n\n"
+            "You are the GM for an Ironsworn dark-fantasy RPG. The player just FAILED.\n\n"
+            "Your job: describe what the world does BACK. This is not a pause — the world ATTACKS.\n\n"
             "RULES:\n"
-            "- 2-3 sentences max.\n"
-            "- Be SPECIFIC: name the threat (a creature, a collapsing tunnel, a betrayal, weather).\n"
-            "- The threat must DEMAND a response — the player cannot ignore it.\n"
-            "- Do NOT resolve the threat. Leave it hanging so the player must react.\n"
+            "- 1-2 sentences. Fast, specific, visceral.\n"
+            "- Name the threat: a blade, a scream, a crack in the ice, a torch going out.\n"
+            "- The threat must DEMAND a response — end with an implicit 'what do you do?'\n"
+            "- Do NOT resolve the threat. Leave it hanging.\n"
             "- Do NOT mention dice, stats, moves, or game mechanics.\n"
-            "- Stay in the dark, gritty, low-fantasy tone of Ironsworn.\n\n"
-            f"Oracle inspiration (use if helpful): {oracle_seed}\n"
+            "- Dark, gritty, low-fantasy. No poetry, no philosophy.\n\n"
+            f"Oracle seed: {oracle_seed}\n"
         )
 
         try:
@@ -1644,9 +1850,10 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                     {"role": "user", "content": "Describe what happens next — the world's reaction."},
                 ],
                 temperature=0.9,
-                max_tokens=200,
+                max_tokens=300,
             )
-            gm_reaction = response.choices[0].message.content.strip()
+            from phase1_agent import _trim_to_last_sentence
+            gm_reaction = _trim_to_last_sentence(response.choices[0].message.content.strip())
         except Exception:
             gm_reaction = (
                 "The ground trembles. A new danger emerges from the shadows, "
@@ -1682,7 +1889,7 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
     def after_parse(graph_state: GraphState) -> str:
         """Route after node_parse based on turn type and confidence."""
         turn_type = graph_state.get("turn_type", "")
-        if turn_type in ("narrative", "pushback"):
+        if turn_type in ("narrative", "pushback", "blocked"):
             return END
         confidence = graph_state.get("confidence", 1.0)
         if confidence <= 0.8:

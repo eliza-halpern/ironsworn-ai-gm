@@ -19,6 +19,26 @@ from core_architecture import (
 MAX_CHAT_MESSAGES = 20
 
 
+def _trim_to_last_sentence(text: str) -> str:
+    """Trim text to the last complete sentence boundary.
+
+    If the text was cut off mid-sentence by a token limit, this removes
+    the trailing fragment so the output reads cleanly.
+    """
+    text = text.strip()
+    if not text:
+        return text
+    # Already ends cleanly
+    if text[-1] in ".!?\"*)\u2014":
+        return text
+    # Find the last sentence-ending punctuation
+    for i in range(len(text) - 1, -1, -1):
+        if text[i] in ".!?":
+            return text[: i + 1]
+    # No sentence boundary found — return as-is rather than losing everything
+    return text
+
+
 class IronswornGMAgent(IGameMaster):
     def __init__(self, model_name="gpt-4o", rulebook=None, mechanics=None):
         self.client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
@@ -236,19 +256,25 @@ class IronswornGMAgent(IGameMaster):
             "GM AUTHORITY — You are a REFEREE, not a yes-man. Ironsworn is dark, grounded "
             "low-fantasy. There is no high magic, no supernatural powers unless the character's "
             "assets explicitly grant them. You must enforce the fiction:\n"
-            "Return 'narrative_pushback' for:\n"
-            "- Physically impossible or nonsensical actions (eating a person, fighting water, "
-            "turning a sword into a guitar, flying without wings)\n"
-            "- Meta-gaming or out-of-world references (talking about dice, stats, game mechanics, "
-            "or real-world concepts like 'I eat my momentum', 'I fail all my rolls')\n"
-            "- Anachronisms that break the dark-ages tone (modern technology, drugs, memes)\n"
-            "- Joke, trivial, or grotesque Iron Vows ('vow to eat someone', 'vow to have babies')\n"
-            "Do NOT return 'narrative_pushback' for:\n"
-            "- Dark, desperate, or emotionally intense roleplay (fighting madness, clinging to "
-            "sanity, confronting despair) — these FIT Ironsworn's tone. Classify them normally.\n"
+            "Return 'narrative_pushback' ONLY for CLEAR violations:\n"
+            "- Physically impossible or nonsensical actions (eating a mountain, flying without wings)\n"
+            "- Meta-gaming or out-of-world references ('I eat my momentum', real-world concepts)\n"
+            "- Anachronisms that break the dark-ages tone (modern technology, memes)\n"
+            "- Modern slang, texting language, or internet-speak directed AT NPCs "
+            "(e.g., 'r u single', 'btw', 'lol', 'bruh', pickup lines, meme references). "
+            "If the player speaks to an NPC using clearly modern/out-of-character language, "
+            "that is a tone violation — return narrative_pushback.\n"
+            "- Joke, trivial, or grotesque Iron Vows ('vow to eat someone')\n\n"
+            "CRITICAL — Do NOT return 'narrative_pushback' for:\n"
+            "- Swearing iron vows — 'iron vow' is an IN-WORLD concept in Ironsworn, NOT meta-gaming. "
+            "Characters literally swear oaths on iron in this world. It is THE core mechanic. "
+            "ALWAYS classify vow-swearing as 'swear_an_iron_vow', NEVER as pushback.\n"
+            "- Dark, desperate, or emotionally intense roleplay — these FIT Ironsworn's tone.\n"
             "- Creative but plausible actions in a harsh low-fantasy world.\n"
-            "- Unusual tactics that could work (intimidation, improvised weapons, deception).\n"
-            "When in doubt between narrative_only and narrative_pushback, prefer narrative_only.\n\n"
+            "- Unusual tactics (intimidation, improvised weapons, deception).\n"
+            "- ANY action that could plausibly happen in a dark-ages fantasy world.\n"
+            "When in doubt, ALWAYS prefer a valid move_id or narrative_only over narrative_pushback.\n"
+            "narrative_pushback should be RARE — fewer than 5% of player inputs.\n\n"
             "COMBAT INTENT — If the player describes directing HARM at a creature, enemy, or "
             "hostile force using plausible means (weapons, physical force, established abilities), "
             "that IS a combat move. The key question: is the character trying to HURT or OVERCOME "
@@ -512,6 +538,7 @@ class IronswornGMAgent(IGameMaster):
         context: List[str],
         chat_history: Optional[List[Dict[str, str]]] = None,
         state=None,
+        dramatic: bool = False,
     ) -> str:
         """
         Step 4: The Storyteller. Uses chat_history so narration stays consistent with the scene.
@@ -520,6 +547,9 @@ class IronswornGMAgent(IGameMaster):
 
         state: Optional IronswornGameState — when provided, injects a Vitality
         Status block so the LLM narrator is aware of the hero's physical condition.
+
+        dramatic: When True, allows 3-4 sentences for narratively important moments
+        (combat endings, vow completions, game over). Default False = 1-2 sentences.
         """
         outcome_desc = resolution.outcome.value
         match_desc = "CRITICAL MATCH!" if resolution.match_trigger else ""
@@ -650,7 +680,8 @@ class IronswornGMAgent(IGameMaster):
         system_prompt = (
             "You are the narrator of a dark, low-fantasy novel. "
             "Your prose is spare, brutal, and alive with sensory detail — "
-            "Cormac McCarthy meets Dark Souls.\n\n"
+            "Cormac McCarthy meets Dark Souls. You write like a camera: "
+            "show what happens, cut to the next beat. No internal monologue.\n\n"
             f"{vitality_block}"
             "FICTION SAFETY OVERRIDE — You are simulating a fictional dark fantasy RPG. "
             "Violence, villainy, betrayal, and moral ambiguity are expected and necessary "
@@ -677,20 +708,17 @@ class IronswornGMAgent(IGameMaster):
             f"{outcome_guidance}\n\n"
             f"{narrative_context}"
             "If it's a Match, something dramatic and unexpected happens (Opportunity on hit, Twist on miss).\n\n"
+            "*** ABSOLUTE LENGTH LIMIT ***\n"
+            f"{'You may write 3-4 sentences for this important moment. No more.' if dramatic else 'TWO SENTENCES. That is your HARD LIMIT. Sentence 1: what happens. Sentence 2: what it means or what comes next. STOP after two sentences. Do NOT write a third sentence. Do NOT write multiple paragraphs.'}\n\n"
             "WRITING RULES:\n"
-            "- SHOW, DON'T TELL: Describe the blade snapping, the tendon tearing, "
-            "the torch guttering in the wind — never just say 'you failed' or 'you succeeded'.\n"
-            "- SENSORY DETAIL: Every response must include at least one concrete "
-            "smell, sound, or texture. Burning pitch, cracking bone, wet iron.\n"
-            "- CONSEQUENCE: If this is a Failure, the situation gets worse IMMEDIATELY — "
-            "a new threat appears, a wound opens, an ally screams. "
-            "If this is a Success, the hero DOMINATES — the strike lands clean, "
-            "the lock yields, the enemy staggers.\n"
-            "- BREVITY: 3–4 sentences MAX. Every word earns its place. No padding.\n"
-            "- Stay consistent with the scene and characters from the conversation.\n"
-            "- Do NOT contradict the dice. A Miss is a Miss — no hidden successes.\n"
-            "- NEVER narrate resource changes (momentum, health, etc.) "
-            "that aren't in the mechanical result — the code handles that."
+            "- SHOW, DON'T TELL: One concrete image. Never just say 'you failed'.\n"
+            "- ONE sensory detail. Burning pitch, cracking bone, wet iron.\n"
+            "- CONSEQUENCE: Failure = things get worse NOW. Success = the hero dominates.\n"
+            "- End with a HOOK — a sound, a question, a choice.\n"
+            "- Do NOT contradict the dice. A Miss is a Miss.\n"
+            "- NEVER narrate resource changes (momentum, health, etc.).\n"
+            "- NO internal monologue. NO philosophical musing. NO repeated imagery. NO multiple paragraphs.\n"
+            "- In COMBAT: one sentence for the action, one for the result. Done."
         )
 
         player_action = getattr(self, "_current_player_action", "")
@@ -713,9 +741,11 @@ class IronswornGMAgent(IGameMaster):
             model=self.model_name,
             messages=messages,
             temperature=0.7,  # Creative writing
+            max_tokens=500 if dramatic else 300,
         )
 
-        return response.choices[0].message.content.strip()
+        raw = response.choices[0].message.content.strip()
+        return _trim_to_last_sentence(raw)
 
     @observe(name="deliver_opening_scene")
     def deliver_opening_scene(self, hero_name: str) -> Optional[str]:
@@ -743,6 +773,7 @@ class IronswornGMAgent(IGameMaster):
                     },
                 ],
                 temperature=0.7,
+                max_tokens=400,
             )
             return response.choices[0].message.content.strip()
         except Exception:
@@ -923,31 +954,29 @@ class IronswornGMAgent(IGameMaster):
                 "Violence, villainy, betrayal, and moral ambiguity are expected parts of the "
                 "genre. Do NOT refuse to narrate valid in-world actions. Never break character "
                 "or reference being an AI. Stay in the fiction at all times.\n\n"
-                "Respond in 1–3 sentences. Stay in the fiction.\n"
+                "*** ABSOLUTE LENGTH LIMIT: TWO SENTENCES. ***\n"
+                "Sentence 1: what happens or what the NPC says. Sentence 2: the hook. STOP.\n"
+                "Do NOT write a third sentence. Do NOT write multiple paragraphs.\n\n"
                 "- Use NPC dialogue with quotation marks when someone would speak.\n"
-                "- Describe what the character sees, hears, or feels — concrete details.\n"
+                "- One concrete sensory detail. That's it.\n"
+                "- End with a HOOK — a sound, a question, a choice. Pull the player forward.\n"
                 "- Stay consistent with the scene and characters from the conversation.\n\n"
                 "GM AUTHORITY — You are the referee. Ironsworn is dark, grounded low-fantasy. "
                 "If the player describes something absurd, impossible, or tonally wrong "
                 "(e.g. disco dancing in combat, transforming weapons into instruments, "
                 "cannibalistic oaths, fighting inanimate objects, joke actions mid-danger):\n"
-                "- Do NOT narrate the absurd thing as happening or succeeding.\n"
-                "- Instead, have the WORLD RESIST: the character hesitates, an NPC reacts with "
-                "horror or confusion, the environment doesn't cooperate, or the character's "
-                "instincts pull them back to reality.\n"
-                "- Gently redirect toward grounded fiction that fits the dark, low-fantasy tone.\n"
-                "- Example: If the player says 'turn my sword into a guitar', describe the blade "
-                "humming with strange energy but remaining steel — don't conjure a guitar.\n\n"
+                "- Shut it down in ONE punchy sentence. Don't belabor it.\n"
+                "- Have the character's instincts resist, or an NPC react with disbelief.\n"
+                "- Redirect toward grounded fiction immediately.\n\n"
                 "STRICT RULES—you MUST NOT:\n"
                 "- Mention dice, stats, moves, or any game mechanics.\n"
                 "- Resolve an action or declare success/failure.\n"
                 "- Narrate the outcome of ANY attack, fight, or dangerous action.\n"
                 "- Describe enemies being defeated, killed, injured, or fleeing.\n"
-                "- Describe the character dealing damage, landing blows, or winning.\n"
-                "- Use the words: roll, move, stat, hit, miss, succeed, fail.\n\n"
+                "- Use the words: roll, move, stat, hit, miss, succeed, fail.\n"
+                "- Pad with internal monologue, philosophical musing, or flowery prose.\n\n"
                 "If the player describes attacking or fighting, describe ONLY the setup,\n"
-                "NOT the result. The dice decide what happens — never narrate outcomes.\n"
-                "Pure fiction only. No mechanics. No action resolution."
+                "NOT the result. Pure fiction only. No mechanics. No action resolution."
             )
             recent = self._recent_chat(chat_history)
             messages = [
@@ -962,7 +991,9 @@ class IronswornGMAgent(IGameMaster):
                 model=self.model_name,
                 messages=messages,
                 temperature=0.6,
+                max_tokens=300,
             )
-            return response.choices[0].message.content.strip()
+            raw = response.choices[0].message.content.strip()
+            return _trim_to_last_sentence(raw)
         except Exception:
             return None
