@@ -751,67 +751,144 @@ class IronswornGMAgent(IGameMaster):
     @observe(name="generate_opening_scene")
     def generate_opening_scene(self, rulebook) -> Optional[str]:
         """
-        Generate a unique Inciting Incident using Oracle tables and the LLM.
-        Pulls random Action, Theme, and Location oracle results, then asks the
-        LLM to weave them into a 2-paragraph opening scene that demands an Iron Vow.
+        Generate a richly detailed Inciting Incident using multiple Oracle tables
+        and the LLM.  Pulls Action, Theme, Location, Region, Trouble, NPC Role,
+        NPC Descriptor, NPC Name, and Location Descriptor oracles, then asks the
+        LLM to weave them into a 3–4 paragraph opening scene grounded in the
+        Ironlands with named places, named NPCs, and a crisis that demands an
+        Iron Vow.
+
         Returns None on API failure so the game can still run.
         """
         try:
-            # Fetch oracle tables
-            theme_table = rulebook.get_oracle_table("theme")
-            action_table = rulebook.get_oracle_table("action")
-            location_table = rulebook.get_oracle_table("location")
+            # ── Pull oracle draws from every available table ──────
+            def _pick(table_name, fallback):
+                table = rulebook.get_oracle_table(table_name)
+                if table and table != ["Table not found."]:
+                    raw = random.choice(table)
+                    # Strip datasworn links like [Name](datasworn:...)
+                    if raw.startswith("[") and "](" in raw:
+                        raw = raw.split("]")[0][1:]
+                    return raw
+                return fallback
 
-            # Pick a random result from each (fall back to defaults if table missing)
-            theme = (
-                random.choice(theme_table)
-                if theme_table != ["Table not found."]
-                else "Betrayal"
-            )
-            action = (
-                random.choice(action_table)
-                if action_table != ["Table not found."]
-                else "Find"
-            )
-            location = (
-                random.choice(location_table)
-                if location_table != ["Table not found."]
-                else "Dark Forest"
-            )
+            action = _pick("action", "Protect")
+            theme = _pick("theme", "Betrayal")
+            location = _pick("location", "Ruin")
+            region = _pick("region", "Havens")
+            trouble = _pick("trouble", "Dangerous discovery")
+            npc_role = _pick("character_role", "Hunter")
+            npc_desc = _pick("character_descriptor", "Scarred")
+            npc_name = _pick("elf_names", "Theron")
+            loc_desc = _pick("location_descriptor", "Bleak")
+            plot_twist = _pick("major_plot_twist", "A dark secret is revealed.")
 
-            # Build hero context from stored references
+            # ── Build hero context ────────────────────────────────
             hero_name = "the hero"
             hero_stats = ""
+            hero_assets = ""
             if self.rulebook and hasattr(self, "_opening_hero"):
                 hero_name = self._opening_hero.get("name", "the hero")
                 hero_stats = self._opening_hero.get("stats", "")
+                hero_assets = self._opening_hero.get("assets", "")
+
+            # ── Ironlands world-building lore primer ──────────────
+            ironlands_lore = (
+                "THE IRONLANDS — a harsh, sparsely populated peninsula of untamed "
+                "wilderness at the edge of the known world. The people here are "
+                "survivors, not conquerors. Key geography:\n"
+                "  - The Barrier Islands: wind-scoured rocks and fishing villages, "
+                "raiders from the sea.\n"
+                "  - The Ragged Coast: cliff-side settlements, treacherous harbors, "
+                "wreckers and smugglers.\n"
+                "  - The Havens: the densest settlements, farming communities clinging "
+                "to river valleys. The closest thing to civilization.\n"
+                "  - The Hinterlands: rolling hills, deep forests, scattered homesteads. "
+                "Wolves, bears, and worse.\n"
+                "  - The Tempest Hills: exposed ridgelines battered by storms, ancient "
+                "cairns, and iron deposits.\n"
+                "  - The Veiled Mountains: impassable peaks shrouded in perpetual cloud. "
+                "What dwells there does not welcome visitors.\n"
+                "  - The Deep Wilds: primeval forest where the canopy blocks the sun. "
+                "Few return from its interior.\n"
+                "  - The Flooded Lands: marshes and bogs, disease, and things that rise "
+                "from stagnant water.\n"
+                "  - The Shattered Wastes: volcanic badlands, ash fields, and the ruins "
+                "of a civilization older than memory.\n\n"
+                "The people live in small communities (circles) bound by iron vows. "
+                "There is no central authority, no kings. Leaders earn trust or take it "
+                "by force. Iron is sacred — oaths sworn on iron are unbreakable. "
+                "Magic is rare, feared, and poorly understood. The firstborn (elves, "
+                "giants, varou) are ancient and mostly hostile. The dead do not always "
+                "stay dead.\n"
+            )
 
             system_prompt = (
-                "Generate a gritty, atmospheric opening scene for an Ironsworn RPG session.\n\n"
-                "STYLE: Cormac McCarthy meets Dark Souls. Sparse prose. No mercy. "
-                "Every sentence earns its place.\n\n"
-                "STRUCTURE REQUIREMENTS:\n"
-                "- Start IN MEDIA RES — the hero is already in the middle of something going wrong.\n"
-                "- Establish sensory details in the first line: smell, temperature, texture. "
-                "The reader should feel the world before they understand it.\n"
-                "- Present an immediate, concrete problem that DEMANDS an Iron Vow. "
-                "Someone is dying, something is stolen, a village is burning — make it visceral.\n"
-                "- End with a direct question to the hero: what do they swear to do?\n\n"
-                "CONSTRAINTS:\n"
-                "- Exactly 2 paragraphs. No more.\n"
-                "- No game mechanics, no stats, no dice references.\n"
-                "- Use at least one line of dialogue (NPC, dying words, a whisper, etc.).\n"
-                "- Do NOT resolve the situation — leave it open for the player.\n"
+                "Generate a vivid, deeply grounded opening scene for an Ironsworn RPG "
+                "session set in the Ironlands.\n\n"
+                "STYLE: Cormac McCarthy meets Dark Souls meets The Witcher. Sparse prose "
+                "where every word cuts. Grim, but not hopeless — there is steel in these "
+                "people. The world is felt before it is understood.\n\n"
+                f"{ironlands_lore}\n"
+                "STRUCTURE — Build the scene in 3–4 PARAGRAPHS, each with a distinct beat:\n\n"
+                "PARAGRAPH 1 — THE WORLD:\n"
+                "  Ground the reader in a SPECIFIC named place within the Ironlands. "
+                "Use the Region and Location oracle draws to establish WHERE we are. "
+                "Give the settlement or landmark a NAME (invent one that sounds Norse/Celtic). "
+                "Open with a visceral sensory detail: the smell of peat smoke, the sound of "
+                "rain hammering thatch, the taste of ash on the wind. Establish time of day, "
+                "season, weather. The reader should feel cold, wet, or hungry within two sentences.\n\n"
+                "PARAGRAPH 2 — THE PEOPLE:\n"
+                "  Introduce the NPC by NAME, ROLE, and one memorable physical detail. "
+                "They should speak — give them a line of dialogue that reveals their personality "
+                "and the crisis simultaneously. Show the community around them: what do the "
+                "people do here? What are they afraid of? What has changed recently? "
+                "The hero is ALREADY part of this world — they have a relationship to this "
+                "place (passing through, summoned, returning home, etc.).\n\n"
+                "PARAGRAPH 3 — THE CRISIS:\n"
+                "  The Trouble oracle draw is the seed. Escalate it into something immediate "
+                "and visceral. Not a vague rumor — something the hero can SEE, HEAR, or SMELL "
+                "right now. Dead livestock, a blood trail leading into the woods, smoke on the "
+                "horizon, a child missing since dawn, a corpse that won't stop whispering. "
+                "The crisis should be personal enough to demand action and large enough to "
+                "sustain a quest.\n\n"
+                "PARAGRAPH 4 — THE QUESTION:\n"
+                "  End with a direct, narrative prompt that begs the hero to swear an Iron Vow. "
+                "This is NOT a generic 'what do you do?' — it should feel like the world is "
+                "pressing a blade to the hero's throat and asking what they're willing to bleed for. "
+                "Frame it as a choice with weight: who do they save, what do they sacrifice, "
+                "which oath do they take?\n\n"
+                "ABSOLUTE CONSTRAINTS:\n"
+                "- No game mechanics, no stats, no dice, no move names.\n"
+                "- Every named place must feel like it belongs in the Ironlands (Norse/Celtic "
+                "names, not generic fantasy).\n"
+                "- At least TWO lines of NPC dialogue across the scene.\n"
+                "- At least THREE distinct sensory details (smell, sound, texture, temperature, taste).\n"
+                "- The hero's assets and background should subtly inform the scene "
+                "(a Slayer would be known for violence; a Shadow-Walker for stealth).\n"
+                "- Do NOT resolve anything — leave every thread open.\n"
+                "- Do NOT use the word 'adventure' or 'quest'. This is survival, not a theme park.\n"
             )
 
             user_prompt = (
-                f"Oracle Draws:\n"
-                f"  Action: {action}\n"
-                f"  Theme: {theme}\n"
-                f"  Location: {location}\n\n"
-                f"Hero: {hero_name}\n"
-                f"{f'Stats: {hero_stats}' if hero_stats else ''}\n\n"
-                "Write the opening scene."
+                f"═══ ORACLE DRAWS ═══\n"
+                f"  Action:             {action}\n"
+                f"  Theme:              {theme}\n"
+                f"  Location Type:      {location}\n"
+                f"  Region:             {region}\n"
+                f"  Location Quality:   {loc_desc}\n"
+                f"  Settlement Trouble: {trouble}\n"
+                f"  NPC Name:           {npc_name}\n"
+                f"  NPC Role:           {npc_role}\n"
+                f"  NPC Descriptor:     {npc_desc}\n"
+                f"  Plot Twist Seed:    {plot_twist}\n\n"
+                f"═══ THE HERO ═══\n"
+                f"  Name:   {hero_name}\n"
+                f"  Stats:  {hero_stats if hero_stats else 'Not specified'}\n"
+                f"  Assets: {hero_assets if hero_assets else 'Not specified'}\n\n"
+                "Write the opening scene. Use ALL the oracle draws — they are your raw "
+                "materials. Twist them, combine them, let them collide. The scene should "
+                "feel like it could only happen HERE, to THIS hero, on THIS day."
             )
 
             response = self.client.chat.completions.create(
@@ -820,7 +897,8 @@ class IronswornGMAgent(IGameMaster):
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
                 ],
-                temperature=0.8,
+                temperature=0.85,
+                max_tokens=1000,
             )
             return response.choices[0].message.content.strip()
         except Exception:

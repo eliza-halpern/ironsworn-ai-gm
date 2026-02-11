@@ -52,8 +52,10 @@ SESSION_ID = str(uuid.uuid4())
 # ── Shared Console ────────────────────────────────────────────────
 console = Console()
 
-# Maximum narrative log entries shown in the right column
-MAX_LOG_ENTRIES = 5
+# Maximum narrative log entries shown in the right column.
+# Bumped from 5 to 8: player input entries now interleave with GM narration,
+# so we need more slots to maintain readable conversational flow.
+MAX_LOG_ENTRIES = 8
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -173,14 +175,129 @@ def build_psyche_panel(state: IronswornGameState, reasoning: str) -> Panel:
     )
 
 
+# ── Sentinel Delimiters ────────────────────────────────────────
+# Special narrative_log entries (player input, oracle results) are
+# tagged with printable sentinel prefixes so build_world_panel can
+# render them with distinct visual styling.  We use «» delimiters
+# which are safe for terminal rendering (no null bytes).
+_SEP = "«»"  # Field separator within tagged entries
+PLAYER_INPUT_PREFIX = f"§PLAYER§{_SEP}"
+ORACLE_PREFIX = f"§ORACLE§{_SEP}"
+
+
+def format_player_input(hero_name: str, text: str) -> str:
+    """Wrap player input with sentinel prefix for visual rendering."""
+    return f"{PLAYER_INPUT_PREFIX}{hero_name}{_SEP}{text}"
+
+
+def _render_player_entry(raw: str, width: int) -> Text:
+    """Render a player input entry as a styled Rich Text block.
+
+    Visual style: a colored left bar with italic action text, visually
+    distinct from the GM's prose — like dialogue in a screenplay.
+
+        ┃ KARA ›  "I draw my sword and charge."
+    """
+    content = raw[len(PLAYER_INPUT_PREFIX) :]
+    if _SEP in content:
+        hero_name, action = content.split(_SEP, 1)
+    else:
+        hero_name, action = "You", content
+
+    action = action.strip()
+
+    result = Text()
+    result.append("  ┃ ", style="bold bright_cyan")
+    result.append(hero_name.upper(), style="bold bright_cyan")
+    result.append("  ›  ", style="dim bright_cyan")
+    result.append(f'"{action}"', style="italic bright_white")
+    return result
+
+
+# ── Oracle Result Formatting ───────────────────────────────────
+
+
+def format_oracle_result(
+    oracle_type: str, roll_value, result_text: str, extra: str = ""
+) -> str:
+    """Wrap an oracle result with sentinel prefix for visual rendering.
+
+    oracle_type: "Ask the Oracle", "Pay the Price", "Table: action", etc.
+    roll_value:  the die result (d100 value, or table index)
+    result_text: the outcome text from the table
+    extra:       optional extra info (likelihood, threshold, etc.)
+    """
+    return f"{ORACLE_PREFIX}{oracle_type}{_SEP}{roll_value}{_SEP}{result_text}{_SEP}{extra}"
+
+
+def _render_oracle_entry(raw: str, width: int) -> Text:
+    """Render an oracle result as a styled Rich Text block.
+
+    Visual style: a mystic-themed block with glowing symbols, making
+    oracle rolls feel like consulting an ancient artifact.
+
+        ✦  ─── THE ORACLE SPEAKS ───  ✦
+           Ask the Oracle (likely)
+           d100: 34  ›  YES
+        ✦  ─────────────────────────  ✦
+    """
+    content = raw[len(ORACLE_PREFIX) :]
+    parts = content.split(_SEP)
+    oracle_type = parts[0] if len(parts) > 0 else "Oracle"
+    roll_value = parts[1] if len(parts) > 1 else "?"
+    result_text = parts[2] if len(parts) > 2 else ""
+    extra = parts[3] if len(parts) > 3 else ""
+
+    # Determine accent color based on result sentiment
+    result_upper = result_text.strip().upper()
+    if result_upper in ("YES", "STRONG HIT", "SUCCESS", "CRITICAL SUCCESS"):
+        accent = "bold bright_green"
+    elif result_upper in ("NO", "MISS", "FAILURE", "CRITICAL FAILURE"):
+        accent = "bold bright_red"
+    else:
+        accent = "bold bright_yellow"
+
+    # Build the decorative block
+    bar_width = min(36, width - 4)
+    inner_bar = "─" * max(4, (bar_width - 26) // 2)
+
+    result = Text()
+    # Top border
+    result.append(f"  ✦  {inner_bar} ", style="dim bright_magenta")
+    result.append("THE ORACLE SPEAKS", style="bold bright_magenta")
+    result.append(f" {inner_bar}  ✦", style="dim bright_magenta")
+
+    # Oracle type + context line
+    type_line = f"\n     {oracle_type}"
+    if extra:
+        type_line += f"  ({extra})"
+    result.append(type_line, style="dim white")
+
+    # Roll + result line (the main event)
+    result.append("\n     d100: ", style="dim bright_magenta")
+    result.append(str(roll_value), style="bold bright_white")
+    result.append("  ›  ", style="dim bright_magenta")
+    result.append(result_text.strip(), style=accent)
+
+    # Bottom border
+    result.append(f"\n  ✦  {'─' * (bar_width - 4)}  ✦", style="dim bright_magenta")
+
+    return result
+
+
 def build_world_panel(log_entries: list[str], max_height: int = 0) -> Panel:
     """Right column: narrative story log, auto-scrolled to show latest content.
 
     When *max_height* is provided the function works backwards from the most
     recent entry and only includes as many entries as will fit inside the
     panel, so the newest text is always visible (no bottom-clipping).
+
+    Player input entries (tagged with PLAYER_INPUT_PREFIX) are rendered with
+    a distinct visual style — indented, colored, italic — so they stand out
+    from the GM's narrative prose.
     """
     from io import StringIO
+    from rich.console import Group
 
     if not log_entries:
         md = Markdown("*The story has not yet begun...*")
@@ -202,14 +319,27 @@ def build_world_panel(log_entries: list[str], max_height: int = 0) -> Panel:
     selected: list[str] = []
     used_lines = 0
 
+    def _is_special(entry):
+        return entry.startswith(PLAYER_INPUT_PREFIX) or entry.startswith(ORACLE_PREFIX)
+
+    def _render_special(entry, w):
+        if entry.startswith(PLAYER_INPUT_PREFIX):
+            return _render_player_entry(entry, w)
+        if entry.startswith(ORACLE_PREFIX):
+            return _render_oracle_entry(entry, w)
+        return Markdown(entry)
+
     for entry in reversed(candidates):
-        # Measure how many terminal lines this entry would occupy by
-        # rendering the Markdown into a temporary console.
+        is_special = _is_special(entry)
+        # Measure how many terminal lines this entry would occupy
         buf = Console(file=StringIO(), width=panel_width, highlight=False)
-        buf.print(Markdown(entry))
+        if is_special:
+            buf.print(_render_special(entry, panel_width))
+        else:
+            buf.print(Markdown(entry))
         entry_lines = buf.file.getvalue().count("\n")
-        # +2 for the "---" separator between entries
-        needed = entry_lines + (2 if selected else 0)
+        # +1 for spacing between entries (player/oracle entries are compact)
+        needed = entry_lines + (1 if selected else 0)
 
         if used_lines + needed > inner_height and selected:
             break  # adding this entry would overflow — stop here
@@ -217,16 +347,66 @@ def build_world_panel(log_entries: list[str], max_height: int = 0) -> Panel:
         selected.insert(0, entry)
         used_lines += needed
 
-    md_source = "\n\n---\n\n".join(selected)
-    md = Markdown(md_source)
+    # Build a mixed renderable: special entries as styled Text, GM as Markdown
+    renderables = []
+    for i, entry in enumerate(selected):
+        if i > 0:
+            # Separator between entries: dashed line between GM blocks,
+            # a single blank line around player/oracle entries.
+            prev_special = _is_special(selected[i - 1])
+            curr_special = _is_special(entry)
+            if not prev_special and not curr_special:
+                renderables.append(Text("  ─ ─ ─\n", style="dim"))
+            else:
+                renderables.append(Text(" "))
+
+        if _is_special(entry):
+            renderables.append(_render_special(entry, panel_width))
+        else:
+            renderables.append(Markdown(entry))
+
+    content = Group(*renderables)
 
     return Panel(
-        md,
+        content,
         title="[bold bright_white on black] T H E   W O R L D [/]",
         border_style="bright_white",
         box=box.DOUBLE,
         padding=(1, 2),
     )
+
+
+def drain_pending_oracle_events(state, narrative_log):
+    """Pick up oracle events stashed by the graph engine and inject styled
+    entries into the narrative log.  Clears the pending queue after draining.
+
+    Handles two event types:
+    - Random oracle event (action + theme world shift)
+    - Pay the Price (d100 consequence roll)
+    """
+    events = getattr(state, "_pending_oracle_events", None)
+    if not events:
+        return
+    for evt in events:
+        if evt.get("type") == "pay_the_price":
+            narrative_log.append(
+                format_oracle_result(
+                    "Pay the Price",
+                    evt["roll"],
+                    evt["result"],
+                )
+            )
+        else:
+            # Random oracle event: action + theme
+            narrative_log.append(
+                format_oracle_result(
+                    "Fate Intervenes",
+                    "—",
+                    evt["event"],
+                    extra="The world shifts",
+                )
+            )
+    state._pending_oracle_events = []
 
 
 def render_dashboard(
@@ -255,6 +435,7 @@ def render_dashboard(
 
 
 # ── Traced pipeline step (for Session Zero only) ─────────────────
+
 
 @observe(name="opening_scene")
 def traced_opening_scene(gm, hero_name):
@@ -340,8 +521,16 @@ def run_game():
 
 
 def _run_game_inner(
-    hero, state, rulebook, mechanics, gm, logger, narrative_log, agent_reasoning,
-    turn_graph, thread_counter,
+    hero,
+    state,
+    rulebook,
+    mechanics,
+    gm,
+    logger,
+    narrative_log,
+    agent_reasoning,
+    turn_graph,
+    thread_counter,
 ):
     """Inner game loop — runs inside the alternate screen buffer."""
 
@@ -350,6 +539,9 @@ def _run_game_inner(
         gm._opening_hero = {
             "name": hero.name,
             "stats": ", ".join(f"{k}: {v}" for k, v in hero.stats.items()),
+            "assets": ", ".join(f"{a.name} ({a.category})" for a in hero.assets)
+            if hero.assets
+            else "",
         }
 
         # Show a loading screen while the GM generates the opening
@@ -434,6 +626,7 @@ def _run_game_inner(
 
             # ── Oracle ────────────────────────────────────────────
             if user_input.lower().startswith("oracle"):
+                narrative_log.append(format_player_input(hero.name, user_input))
                 parts = user_input.split(maxsplit=2)
                 oracle_msg = ""
                 if len(parts) >= 2 and parts[1].lower() == "ask":
@@ -442,10 +635,19 @@ def _run_game_inner(
                     answer = oracle_result["answer"].upper()
                     roll_val = oracle_result["roll"]
                     threshold = oracle_result["threshold"]
-                    oracle_msg = f"**Ask the Oracle** ({likelihood}): **{answer}** (d100: {roll_val}, threshold: {threshold})"
+                    oracle_msg = format_oracle_result(
+                        "Ask the Oracle",
+                        roll_val,
+                        answer,
+                        extra=f"{likelihood}, threshold {threshold}",
+                    )
                 elif len(parts) >= 2 and parts[1].lower() == "ptp":
                     ptp_result = mechanics.resolve_pay_the_price()
-                    oracle_msg = f"**Pay the Price** (d100: {ptp_result['roll']}): {ptp_result['result']}"
+                    oracle_msg = format_oracle_result(
+                        "Pay the Price",
+                        ptp_result["roll"],
+                        ptp_result["result"],
+                    )
                 elif len(parts) < 2:
                     tables = (
                         sorted(rulebook.oracles_index.keys())
@@ -461,7 +663,11 @@ def _run_game_inner(
                     table_name = parts[1].strip()
                     table = rulebook.get_oracle_table(table_name)
                     roll = random.choice(table)
-                    oracle_msg = f"**Oracle** ({table_name}): {roll}"
+                    oracle_msg = format_oracle_result(
+                        f"Table: {table_name}",
+                        "—",
+                        roll,
+                    )
                 narrative_log.append(oracle_msg)
                 agent_reasoning = "Oracle consulted."
                 render_dashboard(state, agent_reasoning, narrative_log)
@@ -520,6 +726,7 @@ def _run_game_inner(
 
             # ── Milestone ─────────────────────────────────────────
             if user_input.lower().startswith("milestone"):
+                narrative_log.append(format_player_input(hero.name, user_input))
                 vow_tracks = state.find_tracks_by_type("vow")
                 if not vow_tracks:
                     agent_reasoning = "No active vows to mark progress on."
@@ -560,6 +767,7 @@ def _run_game_inner(
 
             # ── Forsake (meta-command) ────────────────────────────
             if user_input.lower().startswith("forsake"):
+                narrative_log.append(format_player_input(hero.name, user_input))
                 vow_tracks = state.find_tracks_by_type("vow")
                 if not vow_tracks:
                     agent_reasoning = "No active vows to forsake."
@@ -621,6 +829,9 @@ def _run_game_inner(
             #  MAIN TURN FLOW (LangGraph)
             # ══════════════════════════════════════════════════════
 
+            # ── Persist player input in the narrative log ────────
+            narrative_log.append(format_player_input(hero.name, user_input))
+
             # Show thinking state
             agent_reasoning = "*The GM is reading your intent...*"
             render_dashboard(state, agent_reasoning, narrative_log)
@@ -635,8 +846,17 @@ def _run_game_inner(
 
             # Stream the graph, handling interrupts inline
             _run_graph_turn(
-                turn_graph, config, inputs, state, gm, mechanics, rulebook,
-                hero, logger, narrative_log, agent_reasoning,
+                turn_graph,
+                config,
+                inputs,
+                state,
+                gm,
+                mechanics,
+                rulebook,
+                hero,
+                logger,
+                narrative_log,
+                agent_reasoning,
                 pushback_count,
             )
 
@@ -659,8 +879,18 @@ def _run_game_inner(
 
 
 def _run_graph_turn(
-    turn_graph, config, inputs, state, gm, mechanics, rulebook,
-    hero, logger, narrative_log, agent_reasoning, pushback_count,
+    turn_graph,
+    config,
+    inputs,
+    state,
+    gm,
+    mechanics,
+    rulebook,
+    hero,
+    logger,
+    narrative_log,
+    agent_reasoning,
+    pushback_count,
 ):
     """
     Stream one turn through the LangGraph, handling interrupts for
@@ -679,6 +909,9 @@ def _run_graph_turn(
             node_output = event[node_name]
 
             if node_name == "parse":
+                # Drain any oracle events that fired during parse
+                drain_pending_oracle_events(state, narrative_log)
+
                 turn_type = node_output.get("turn_type", "")
                 move_id = node_output.get("move_id", "")
                 confidence = node_output.get("confidence", 1.0)
@@ -687,8 +920,12 @@ def _run_graph_turn(
                     reply = node_output.get("narrative_reply", "")
                     if reply:
                         narrative_log.append(reply)
-                        state.chat_history.append({"role": "assistant", "content": reply})
-                        state.log_history.append(f"Pushback: {inputs.get('user_input', '')}")
+                        state.chat_history.append(
+                            {"role": "assistant", "content": reply}
+                        )
+                        state.log_history.append(
+                            f"Pushback: {inputs.get('user_input', '')}"
+                        )
                     if logger:
                         logger.log_narrative(inputs.get("user_input", ""), reply)
                     agent_reasoning = f"GM PUSHBACK — {move_id}"
@@ -698,8 +935,12 @@ def _run_graph_turn(
                     reply = node_output.get("narrative_reply", "")
                     if reply:
                         narrative_log.append(reply)
-                        state.chat_history.append({"role": "assistant", "content": reply})
-                        state.log_history.append(f"Narrative: {inputs.get('user_input', '')}")
+                        state.chat_history.append(
+                            {"role": "assistant", "content": reply}
+                        )
+                        state.log_history.append(
+                            f"Narrative: {inputs.get('user_input', '')}"
+                        )
                         agent_reasoning = "Narrative response (no move triggered)."
                     else:
                         narrative_log.append("*The GM is silent.*")
@@ -709,7 +950,9 @@ def _run_graph_turn(
                     render_dashboard(state, agent_reasoning, narrative_log)
 
                 else:
-                    agent_reasoning = f"Classified: **{move_id}** (confidence: {confidence:.0%})"
+                    agent_reasoning = (
+                        f"Classified: **{move_id}** (confidence: {confidence:.0%})"
+                    )
                     render_dashboard(state, agent_reasoning, narrative_log)
 
             elif node_name == "clarify":
@@ -747,11 +990,16 @@ def _run_graph_turn(
                     render_dashboard(state, agent_reasoning, narrative_log)
 
             elif node_name == "execute":
+                # Drain Pay the Price oracle events from execution
+                drain_pending_oracle_events(state, narrative_log)
+
                 exec_logs = node_output.get("logs", [])
                 proposal_text_updated = node_output.get("proposal_text", proposal_text)
                 if proposal_text_updated:
                     proposal_text = proposal_text_updated
-                agent_reasoning = proposal_text if proposal_text else "\n".join(exec_logs)
+                agent_reasoning = (
+                    proposal_text if proposal_text else "\n".join(exec_logs)
+                )
 
                 story = node_output.get("story", story)
                 game_over = node_output.get("game_over", False)
@@ -787,7 +1035,9 @@ def _run_graph_turn(
                 # There's a pending interrupt — handle it
                 tasks = graph_state.tasks
                 if tasks:
-                    interrupt_data = tasks[0].interrupts[0].value if tasks[0].interrupts else {}
+                    interrupt_data = (
+                        tasks[0].interrupts[0].value if tasks[0].interrupts else {}
+                    )
                     interrupt_type = interrupt_data.get("type", "")
 
                     if interrupt_type == "confirm_proposal":
@@ -841,8 +1091,7 @@ def _handle_pushback(state, pushback_count, narrative_log, mechanics):
     elif pushback_count >= 2:
         state.update_resource("spirit", -1)
         penalty_msg = (
-            "*A hollow feeling gnaws at your resolve. "
-            "You are losing yourself.*"
+            "*A hollow feeling gnaws at your resolve. You are losing yourself.*"
         )
     else:
         state.update_resource("spirit", -1)
@@ -858,16 +1107,12 @@ def _handle_pushback(state, pushback_count, narrative_log, mechanics):
             debils.add(Condition.CORRUPTED)
             penalty_msg += "\n*Something twists inside you. You are Corrupted.*"
         else:
-            desolation_msgs = process_suffer_chain(
-                "face_desolation", state, mechanics
-            )
+            desolation_msgs = process_suffer_chain("face_desolation", state, mechanics)
             if desolation_msgs:
                 penalty_msg += "\n*The abyss stares back. You face desolation.*"
             if is_game_over(desolation_msgs):
                 narrative_log.append(penalty_msg)
-                narrative_log.append(
-                    "*Your story ends here. The darkness claims you.*"
-                )
+                narrative_log.append("*Your story ends here. The darkness claims you.*")
                 return
 
     if pushback_count >= 1:

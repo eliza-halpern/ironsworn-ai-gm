@@ -736,6 +736,9 @@ def main():
     gm._opening_hero = {
         "name": hero.name,
         "stats": ", ".join(f"{k}: {v}" for k, v in hero.stats.items()),
+        "assets": ", ".join(
+            f"{a.name} ({a.category})" for a in hero.assets
+        ) if hero.assets else "",
     }
     opening = gm.generate_opening_scene(rulebook)
     if not opening:

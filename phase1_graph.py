@@ -176,6 +176,15 @@ def apply_pay_the_price(move_id, result, state, mechanics, max_depth=4):
         ptp_text = ptp["result"]
         messages.append(f"Pay the Price (d100: {roll_val}): {ptp_text}")
 
+        # Stash for TUI rendering (cleared after pickup)
+        if not hasattr(state, "_pending_oracle_events"):
+            state._pending_oracle_events = []
+        state._pending_oracle_events.append({
+            "type": "pay_the_price",
+            "roll": roll_val,
+            "result": ptp_text,
+        })
+
         # Combat override: if this is a combat miss and the roll would
         # only deal momentum/narrative, force it into the Harm range.
         if is_combat_miss and 63 <= roll_val <= 82:
@@ -894,6 +903,8 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
         #  System 3: ORACLE INJECTION — 10% chance to inject a
         #  random Oracle Event at the start of a turn to spice
         #  up the narrative if the game feels stale.
+        #  The drawn action+theme is stashed on state so the TUI
+        #  can render it as a styled oracle block.
         # ══════════════════════════════════════════════════════
         if random.random() < 0.10 and rulebook:
             action_table = rulebook.get_oracle_table("action")
@@ -913,6 +924,15 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                     {"role": "assistant", "content": oracle_injection}
                 )
                 state.log_history.append(f"🔮 Oracle Event: {oracle_event}")
+                # Stash for TUI rendering (cleared after pickup)
+                state._pending_oracle_events = getattr(
+                    state, "_pending_oracle_events", []
+                )
+                state._pending_oracle_events.append({
+                    "action": oracle_action,
+                    "theme": oracle_theme,
+                    "event": oracle_event,
+                })
 
         # Combat context enrichment — smart default picks the most-progressed combat track
         combat_track = state.get_track("combat")  # smart default
