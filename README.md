@@ -7,7 +7,7 @@
 [![OpenAI](https://img.shields.io/badge/OpenAI-GPT--4o--mini-412991?logo=openai&logoColor=white)](https://openai.com)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.30+-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io)
 
-**[Live Portfolio & Technical Docs](https://eliza-halpern.github.io/ironsworn-ai-gm/)** · **[Try the Live App](https://eliza-halpern-ironsworn-ai-gm.streamlit.app)**
+**[Live Portfolio & Technical Docs](https://eliza-halpern.github.io/ironsworn-ai-gm/)** · **[Try the Live App](https://ironsworn-ai-gm.streamlit.app)**
 
 ---
 
