@@ -54,7 +54,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from phase1_rulebook import IronswornRulebook
+from game.rulebook import IronswornRulebook
 
 
 # Minimal valid classic Ironsworn-style JSON for controlled tests
@@ -499,7 +499,7 @@ class TestEdgeCases(unittest.TestCase):
             Path(f.name).unlink(missing_ok=True)
 
     def test_implements_irulebook_interface(self):
-        from core_architecture import IRulebook
+        from core.architecture import IRulebook
         self.assertTrue(issubclass(IronswornRulebook, IRulebook))
 
 

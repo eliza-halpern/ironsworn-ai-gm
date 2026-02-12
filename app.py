@@ -1,12 +1,12 @@
 """
-main_web.py — Streamlit Web UI for the Ironsworn RPG Engine.
+app.py — Streamlit Web UI for the Ironsworn RPG Engine.
 
 Two-column layout:
   Left  ("THE PSYCHE")  — Character Sheet + Agent reasoning / internal logic
   Right ("THE WORLD")   — Scrolling narrative log with chat-style messages
 
-Driven by the LangGraph state machine defined in phase1_graph.py.
-Run with:  streamlit run main_web.py
+Driven by the LangGraph state machine defined in agent/graph.py.
+Run with:  streamlit run app.py
 """
 
 import base64
@@ -19,16 +19,16 @@ import streamlit as st
 from dotenv import load_dotenv
 from langgraph.types import Command
 
-# Import Phase 1 Modules
-from ironsworn_models import IronswornCharacter, Asset, Condition
-from phase1_models import IronswornGameState
-from phase1_mechanics import IronswornMechanics
-from phase1_rulebook import IronswornRulebook
-from phase1_agent import IronswornGMAgent
-from phase1_logger import JSONLInteractionLogger
+# Import game engine modules
+from core.models import IronswornCharacter, Asset, Condition
+from game.state import IronswornGameState
+from game.mechanics import IronswornMechanics
+from game.rulebook import IronswornRulebook
+from agent.gm import IronswornGMAgent
+from agent.logger import JSONLInteractionLogger
 
 # Import graph builder and constants
-from phase1_graph import (
+from agent.graph import (
     build_turn_graph,
     is_game_over,
     process_suffer_chain,
@@ -327,7 +327,7 @@ def load_save_data(save_data: dict):
     state.chat_history = save_data.get("chat_history", [])
 
     # Restore progress tracks
-    from ironsworn_models import ProgressTrack, Rank
+    from core.models import ProgressTrack, Rank
 
     extra = save_data.get("extra_data", {})
     saved_tracks = extra.get("progress_tracks", {})
@@ -399,7 +399,7 @@ def add_narrative(content, role="assistant", subtype="narrative"):
 
 def _emit_roll_result(resolution):
     """Add a styled roll-result badge to the narrative log."""
-    from core_architecture import OutcomeType
+    from core.architecture import OutcomeType
 
     outcome = resolution.outcome
     action_die = resolution.rolls[0].value if resolution.rolls else "?"

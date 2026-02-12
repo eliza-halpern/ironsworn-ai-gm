@@ -1,6 +1,6 @@
 from typing import List, Dict, Optional, Tuple
-from core_architecture import IGameState, GameSnapshot
-from ironsworn_models import IronswornCharacter, ProgressTrack, Asset, Condition
+from core.architecture import IGameState, GameSnapshot
+from core.models import IronswornCharacter, ProgressTrack, Asset, Condition
 
 
 class IronswornGameState(IGameState):

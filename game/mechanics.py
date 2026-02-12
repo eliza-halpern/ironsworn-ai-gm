@@ -1,6 +1,6 @@
 import random
 from typing import List, Dict, Optional, Any
-from core_architecture import (
+from core.architecture import (
     IMechanics,
     ResolutionResult,
     OutcomeType,

@@ -1,11 +1,18 @@
 import json
 import os
 from typing import List, Dict, Tuple
-from core_architecture import IRulebook
+from core.architecture import IRulebook
+
+# Default data path relative to this file's location
+_DEFAULT_DATA_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), os.pardir, "data", "ironsworn.json"
+)
 
 
 class IronswornRulebook(IRulebook):
-    def __init__(self, filepath="ironsworn.json"):
+    def __init__(self, filepath=None):
+        if filepath is None:
+            filepath = _DEFAULT_DATA_PATH
         # CHANGED: Default filename to 'ironsworn.json'
         self.filepath = filepath
         self.data = self._load_data()

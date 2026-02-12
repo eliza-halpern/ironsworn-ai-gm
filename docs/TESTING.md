@@ -26,7 +26,7 @@
 | **Proposal & roll** | After a move, proposal shows correct stat (e.g. +WITS for gather_information). After [Y], dice roll and outcome (Strong/Weak Hit, Miss, Match) and mechanics line are printed. |
 | **Narrative-only** | Narrative-only branch does not crash; placeholder is shown. (Implementing a real GM reply is a separate feature.) |
 | **Narration consistency** | Manual: run an opening scene, then one move, and check if the narration matches the scene (bandits vs beasts, etc.). Known limitation: without passing scene/summary into `narrate_outcome`, consistency will be weak. |
-| **Rulebook** | With `ironsworn.json` present, rulebook tests pass. With missing file, move/oracle lookups return placeholders and indexes are empty (test_phase1_rulebook.py). |
+| **Rulebook** | With `ironsworn.json` present, rulebook tests pass. With missing file, move/oracle lookups return placeholders and indexes are empty (`tests/test_rulebook.py`). |
 | **Quit** | Typing `quit` or `exit` exits the loop cleanly. |
 
 ---
@@ -35,7 +35,7 @@
 
 ```bash
 # From project root, with .env containing OPENAI_API_KEY
-python main_rich.py
+streamlit run app.py
 ```
 
-Then try: an action phrase (e.g. "I sneak closer"), then a narrative line (e.g. "What do they look like?"), then `quit`.
+Then try: an action phrase (e.g. "I sneak closer"), then a narrative line (e.g. "What do they look like?").

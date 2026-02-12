@@ -39,12 +39,12 @@ Unlike simple chatbot wrappers, this system separates **reasoning** from **execu
 
 **Four interface-driven components:**
 
-| Component | Role | File |
-|-----------|------|------|
-| **IGameMaster** | LLM agent — intent classification, proposal generation, narration | `phase1_agent.py` |
-| **IMechanics** | Deterministic dice engine — exact probability over 600 outcomes | `phase1_mechanics.py` |
-| **IGameState** | Character memory — stats, tracks, conditions, bonds | `phase1_models.py` |
-| **IRulebook** | Datasworn JSON — move text, oracle tables, resolution rules | `phase1_rulebook.py` |
+| Component | Role | Module |
+|-----------|------|--------|
+| **IGameMaster** | LLM agent — intent classification, proposal generation, narration | [`agent/gm.py`](agent/gm.py) |
+| **IMechanics** | Deterministic dice engine — exact probability over 600 outcomes | [`game/mechanics.py`](game/mechanics.py) |
+| **IGameState** | Character memory — stats, tracks, conditions, bonds | [`game/state.py`](game/state.py) |
+| **IRulebook** | Datasworn JSON — move text, oracle tables, resolution rules | [`game/rulebook.py`](game/rulebook.py) |
 
 ## Key Technical Features
 
@@ -60,19 +60,47 @@ Unlike simple chatbot wrappers, this system separates **reasoning** from **execu
 ## Project Structure
 
 ```
-├── main_web.py              # Streamlit web UI (1,441 lines)
-├── phase1_graph.py          # LangGraph state machine (1,968 lines)
-├── phase1_agent.py          # LLM Game Master agent (1,000 lines)
-├── phase1_mechanics.py      # Deterministic dice engine (350 lines)
-├── phase1_models.py         # Game state management (284 lines)
-├── phase1_rulebook.py       # Datasworn JSON loader (252 lines)
-├── core_architecture.py     # Interface definitions / ABCs (245 lines)
-├── ironsworn_models.py      # Pydantic character models (145 lines)
-├── phase1_logger.py         # JSONL interaction logger (80 lines)
-├── ironsworn.json           # Datasworn ruleset data
-├── requirements.txt         # Python dependencies
-├── .streamlit/config.toml   # Streamlit theme config
-└── docs/                    # Portfolio site (GitHub Pages)
+├── app.py                        # Streamlit web UI entry point
+│
+├── core/                         # Interfaces & shared data models
+│   ├── architecture.py           #   Abstract base classes (IGameMaster, IMechanics, etc.)
+│   └── models.py                 #   Pydantic character models (IronswornCharacter, Asset, etc.)
+│
+├── game/                         # Game engine
+│   ├── state.py                  #   Game state management (IronswornGameState)
+│   ├── mechanics.py              #   Deterministic dice engine (IronswornMechanics)
+│   └── rulebook.py               #   Datasworn JSON loader (IronswornRulebook)
+│
+├── agent/                        # AI agent & orchestration
+│   ├── gm.py                     #   LLM Game Master agent (IronswornGMAgent)
+│   ├── graph.py                  #   LangGraph state machine (build_turn_graph)
+│   └── logger.py                 #   JSONL interaction logger
+│
+├── tests/                        # Test suite
+│   ├── test_core_architecture.py #   Core interface tests
+│   ├── test_models.py            #   Game state tests
+│   ├── test_mechanics.py         #   Dice engine tests
+│   ├── test_rulebook.py          #   Rulebook loader tests
+│   ├── test_logger.py            #   Logger tests
+│   ├── test_all_moves.py         #   Comprehensive move tests
+│   ├── test_new_features.py      #   Feature integration tests
+│   └── test_wire_utilities.py    #   Utility feature tests
+│
+├── data/                         # Game data
+│   └── ironsworn.json            #   Datasworn ruleset (moves, oracles, tables)
+│
+├── scripts/                      # Utility scripts
+│   └── simulate_game.py          #   Headless stress-test harness
+│
+├── docs/                         # Portfolio site (GitHub Pages)
+│   ├── index.html
+│   ├── script.js
+│   ├── style.css
+│   └── TESTING.md
+│
+├── .streamlit/config.toml        # Streamlit theme config
+├── requirements.txt              # Python dependencies
+└── .env.example                  # Environment variable template
 ```
 
 ## Run Locally
@@ -94,7 +122,24 @@ cp .env.example .env
 # Edit .env with your OpenAI and Langfuse API keys
 
 # Run the app
-streamlit run main_web.py
+streamlit run app.py
+```
+
+### Running Tests
+
+```bash
+# Run all tests
+python -m pytest tests/
+
+# Run a specific test file
+python -m pytest tests/test_mechanics.py -v
+```
+
+### Running the Stress-Test Simulator
+
+```bash
+python -m scripts.simulate_game
+python -m scripts.simulate_game --turns 100
 ```
 
 ## Tech Stack

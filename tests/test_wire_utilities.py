@@ -25,20 +25,20 @@ import random
 import unittest
 from unittest.mock import patch
 
-from core_architecture import (
+from core.architecture import (
     GameSnapshot,
     OutcomeType,
     ResolutionResult,
     DieRoll,
 )
-from ironsworn_models import (
+from core.models import (
     IronswornCharacter,
     ProgressTrack,
     Rank,
     Condition,
 )
-from phase1_models import IronswornGameState
-from phase1_rulebook import IronswornRulebook
+from game.state import IronswornGameState
+from game.rulebook import IronswornRulebook
 
 import json
 import tempfile

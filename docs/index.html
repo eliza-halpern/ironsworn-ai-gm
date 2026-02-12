@@ -145,7 +145,7 @@
                     <div class="node-icon">🌐</div>
                     <h4>Web UI</h4>
                     <p>Streamlit &middot; Two-panel layout</p>
-                    <span class="tech-badge">main_web.py</span>
+                    <span class="tech-badge">app.py</span>
                 </div>
             </div>
 
@@ -158,13 +158,13 @@
                     <div class="node-icon">🧠</div>
                     <h4>IGameMaster</h4>
                     <p>LLM Agent — intent classification, proposal generation, narration</p>
-                    <span class="tech-badge">phase1_agent.py</span>
+                    <span class="tech-badge">agent/gm.py</span>
                 </div>
                 <div class="arch-node">
                     <div class="node-icon">🎯</div>
                     <h4>IMechanics</h4>
                     <p>Deterministic dice engine — exact probability over 600 outcomes</p>
-                    <span class="tech-badge">phase1_mechanics.py</span>
+                    <span class="tech-badge">game/mechanics.py</span>
                 </div>
             </div>
 
@@ -177,13 +177,13 @@
                     <div class="node-icon">📦</div>
                     <h4>IGameState</h4>
                     <p>Character memory — stats, tracks, conditions, bonds</p>
-                    <span class="tech-badge">phase1_models.py</span>
+                    <span class="tech-badge">game/state.py</span>
                 </div>
                 <div class="arch-node">
                     <div class="node-icon">📖</div>
                     <h4>IRulebook</h4>
                     <p>Datasworn JSON — move text, oracle tables, resolution rules</p>
-                    <span class="tech-badge">phase1_rulebook.py</span>
+                    <span class="tech-badge">game/rulebook.py</span>
                 </div>
             </div>
 
@@ -196,7 +196,7 @@
                     <div class="node-icon">⚡</div>
                     <h4>LangGraph Orchestrator</h4>
                     <p>State machine — checkpoints, interrupts, conditional routing, reactive chains</p>
-                    <span class="tech-badge">phase1_graph.py</span>
+                    <span class="tech-badge">agent/graph.py</span>
                 </div>
             </div>
         </div>
@@ -662,7 +662,7 @@
         <div class="code-panels">
             <div class="code-panel active" id="panel-graph-build">
                 <div class="code-meta">
-                    <span>phase1_graph.py</span>
+                    <span>agent/graph.py</span>
                     <span>LangGraph state machine construction</span>
                 </div>
 <pre class="code-block"><code><span class="kw">def</span> <span class="fn">build_turn_graph</span>(gm, state, mechanics, rulebook, logger):
@@ -695,7 +695,7 @@
 
             <div class="code-panel" id="panel-intent">
                 <div class="code-meta">
-                    <span>phase1_agent.py</span>
+                    <span>agent/gm.py</span>
                     <span>Multi-theory intent classification</span>
                 </div>
 <pre class="code-block"><code><span class="kw">def</span> <span class="fn">perceive_intent</span>(self, user_input, context):
@@ -730,7 +730,7 @@ Current resources: {context.resource_summary}
 
             <div class="code-panel" id="panel-probability">
                 <div class="code-meta">
-                    <span>phase1_mechanics.py</span>
+                    <span>game/mechanics.py</span>
                     <span>Exact probability enumeration</span>
                 </div>
 <pre class="code-block"><code><span class="kw">def</span> <span class="fn">calculate_odds</span>(self, action_score):
@@ -758,7 +758,7 @@ Current resources: {context.resource_summary}
 
             <div class="code-panel" id="panel-state">
                 <div class="code-meta">
-                    <span>core_architecture.py</span>
+                    <span>core/architecture.py</span>
                     <span>Shared data contracts</span>
                 </div>
 <pre class="code-block"><code><span class="kw">class</span> <span class="cls">OutcomeType</span>(Enum):
@@ -797,57 +797,85 @@ Current resources: {context.resource_summary}
             </div>
             <div class="file-item" data-lines="1441">
                 <span class="file-icon">🌐</span>
-                <span class="file-name">main_web.py</span>
+                <span class="file-name">app.py</span>
                 <span class="file-desc">Streamlit web UI — two-panel layout, session management</span>
                 <span class="file-lines">1,441 lines</span>
             </div>
-            <div class="file-item" data-lines="1968">
-                <span class="file-icon">⚡</span>
-                <span class="file-name">phase1_graph.py</span>
-                <span class="file-desc">LangGraph state machine — nodes, edges, conditional routing</span>
-                <span class="file-lines">1,968 lines</span>
-            </div>
-            <div class="file-item" data-lines="1000">
-                <span class="file-icon">🧠</span>
-                <span class="file-name">phase1_agent.py</span>
-                <span class="file-desc">LLM Game Master — intent classification, narration, Theory of Mind</span>
-                <span class="file-lines">1,000 lines</span>
-            </div>
-            <div class="file-item" data-lines="350">
-                <span class="file-icon">🎯</span>
-                <span class="file-name">phase1_mechanics.py</span>
-                <span class="file-desc">Deterministic dice engine — probability, resolution, suffer chains</span>
-                <span class="file-lines">350 lines</span>
-            </div>
-            <div class="file-item" data-lines="284">
-                <span class="file-icon">📦</span>
-                <span class="file-name">phase1_models.py</span>
-                <span class="file-desc">Game state — character, progress tracks, conditions, resources</span>
-                <span class="file-lines">284 lines</span>
-            </div>
-            <div class="file-item" data-lines="252">
-                <span class="file-icon">📖</span>
-                <span class="file-name">phase1_rulebook.py</span>
-                <span class="file-desc">Datasworn JSON loader — move text, oracle tables, rules</span>
-                <span class="file-lines">252 lines</span>
+
+            <div class="file-item file-dir" style="margin-top:12px">
+                <span class="file-name">core/</span>
+                <span class="file-desc" style="margin-left:8px;opacity:0.6">Interfaces &amp; shared data models</span>
             </div>
             <div class="file-item" data-lines="245">
                 <span class="file-icon">🏗️</span>
-                <span class="file-name">core_architecture.py</span>
-                <span class="file-desc">Interface definitions — ABCs, shared data contracts, enums</span>
+                <span class="file-name" style="padding-left:24px">architecture.py</span>
+                <span class="file-desc">ABCs, shared data contracts, enums</span>
                 <span class="file-lines">245 lines</span>
             </div>
             <div class="file-item" data-lines="145">
                 <span class="file-icon">🗡️</span>
-                <span class="file-name">ironsworn_models.py</span>
+                <span class="file-name" style="padding-left:24px">models.py</span>
                 <span class="file-desc">Pydantic character models — stats, assets, progress tracks</span>
                 <span class="file-lines">145 lines</span>
             </div>
+
+            <div class="file-item file-dir" style="margin-top:12px">
+                <span class="file-name">game/</span>
+                <span class="file-desc" style="margin-left:8px;opacity:0.6">Game engine</span>
+            </div>
+            <div class="file-item" data-lines="284">
+                <span class="file-icon">📦</span>
+                <span class="file-name" style="padding-left:24px">state.py</span>
+                <span class="file-desc">Game state — character, progress tracks, conditions, resources</span>
+                <span class="file-lines">284 lines</span>
+            </div>
+            <div class="file-item" data-lines="350">
+                <span class="file-icon">🎯</span>
+                <span class="file-name" style="padding-left:24px">mechanics.py</span>
+                <span class="file-desc">Deterministic dice engine — probability, resolution</span>
+                <span class="file-lines">350 lines</span>
+            </div>
+            <div class="file-item" data-lines="252">
+                <span class="file-icon">📖</span>
+                <span class="file-name" style="padding-left:24px">rulebook.py</span>
+                <span class="file-desc">Datasworn JSON loader — move text, oracle tables, rules</span>
+                <span class="file-lines">252 lines</span>
+            </div>
+
+            <div class="file-item file-dir" style="margin-top:12px">
+                <span class="file-name">agent/</span>
+                <span class="file-desc" style="margin-left:8px;opacity:0.6">AI agent &amp; orchestration</span>
+            </div>
+            <div class="file-item" data-lines="1000">
+                <span class="file-icon">🧠</span>
+                <span class="file-name" style="padding-left:24px">gm.py</span>
+                <span class="file-desc">LLM Game Master — intent classification, narration, Theory of Mind</span>
+                <span class="file-lines">1,000 lines</span>
+            </div>
+            <div class="file-item" data-lines="1968">
+                <span class="file-icon">⚡</span>
+                <span class="file-name" style="padding-left:24px">graph.py</span>
+                <span class="file-desc">LangGraph state machine — nodes, edges, conditional routing</span>
+                <span class="file-lines">1,968 lines</span>
+            </div>
             <div class="file-item" data-lines="80">
                 <span class="file-icon">📊</span>
-                <span class="file-name">phase1_logger.py</span>
+                <span class="file-name" style="padding-left:24px">logger.py</span>
                 <span class="file-desc">JSONL interaction logger — structured turn data</span>
                 <span class="file-lines">80 lines</span>
+            </div>
+
+            <div class="file-item file-dir" style="margin-top:12px">
+                <span class="file-name">tests/</span>
+                <span class="file-desc" style="margin-left:8px;opacity:0.6">8 test files — mechanics, models, rulebook, agent, integration</span>
+            </div>
+            <div class="file-item file-dir">
+                <span class="file-name">data/</span>
+                <span class="file-desc" style="margin-left:8px;opacity:0.6">ironsworn.json — Datasworn ruleset</span>
+            </div>
+            <div class="file-item file-dir">
+                <span class="file-name">scripts/</span>
+                <span class="file-desc" style="margin-left:8px;opacity:0.6">simulate_game.py — headless stress-test harness</span>
             </div>
         </div>
     </div>

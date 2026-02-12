@@ -39,8 +39,8 @@ Test categories:
 """
 
 import unittest
-from core_architecture import ActionProposal, OutcomeType, DieRoll
-from phase1_mechanics import IronswornMechanics
+from core.architecture import ActionProposal, OutcomeType, DieRoll
+from game.mechanics import IronswornMechanics
 
 
 def _proposal(stat="edge", base_value=3, adds=0, move_id="face_danger"):

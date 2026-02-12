@@ -5,3 +5,4 @@ __pycache__/
 .DS_Store
 game_log.jsonl
 *.save.json
+logs/

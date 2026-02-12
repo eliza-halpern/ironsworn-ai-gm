@@ -1,5 +1,5 @@
 """
-Unit tests for core_architecture.py data classes, enums, and interfaces.
+Unit tests for core/architecture.py data classes, enums, and interfaces.
 
 Test categories:
 ----------------
@@ -31,7 +31,7 @@ Test categories:
 
 import unittest
 from dataclasses import fields as dataclass_fields
-from core_architecture import (
+from core.architecture import (
     OutcomeType,
     DieRoll,
     ResolutionResult,

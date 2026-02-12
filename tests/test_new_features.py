@@ -33,21 +33,21 @@ Unit tests for the four newly wired features:
 """
 
 import unittest
-from core_architecture import (
+from core.architecture import (
     ActionProposal,
     OutcomeType,
     ResolutionResult,
     DieRoll,
 )
-from ironsworn_models import (
+from core.models import (
     IronswornCharacter,
     ProgressTrack,
     Rank,
     Asset,
     Condition,
 )
-from phase1_models import IronswornGameState
-from phase1_mechanics import IronswornMechanics
+from game.state import IronswornGameState
+from game.mechanics import IronswornMechanics
 
 
 def _default_character():
@@ -150,7 +150,7 @@ class TestNarrativeCuesResolveProgressRoll(unittest.TestCase):
 
 
 class TestNarrativeCuesStateBased(unittest.TestCase):
-    """Tests for state-based cues appended in resolve_move (phase1_graph.py).
+    """Tests for state-based cues appended in resolve_move (agent/graph.py).
     We test the logic by simulating the state and calling the cue-generation
     logic directly rather than running the full LLM pipeline.
     """
@@ -171,7 +171,7 @@ class TestNarrativeCuesStateBased(unittest.TestCase):
         )
 
     def _append_state_cues(self, state, result):
-        """Replicates the state-cue logic from resolve_move in phase1_graph.py."""
+        """Replicates the state-cue logic from resolve_move in agent/graph.py."""
         if state.get_stat("health") <= 1:
             result.narrative_cues.append("Hero is badly wounded and vulnerable.")
         if state.get_stat("spirit") <= 1:

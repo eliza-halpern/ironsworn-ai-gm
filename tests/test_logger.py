@@ -30,14 +30,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from core_architecture import (
+from core.architecture import (
     ActionProposal,
     ResolutionResult,
     OutcomeType,
     DieRoll,
     IInteractionLogger,
 )
-from phase1_logger import JSONLInteractionLogger
+from agent.logger import JSONLInteractionLogger
 
 
 def _sample_proposal():

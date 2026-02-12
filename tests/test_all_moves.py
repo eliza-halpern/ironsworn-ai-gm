@@ -38,25 +38,25 @@ Tier 5: Subsystem Moves
 import unittest
 from unittest.mock import patch
 
-from core_architecture import (
+from core.architecture import (
     ActionProposal,
     OutcomeType,
     ResolutionResult,
     DieRoll,
 )
-from ironsworn_models import (
+from core.models import (
     IronswornCharacter,
     ProgressTrack,
     Rank,
     Asset,
     Condition,
 )
-from phase1_models import IronswornGameState
-from phase1_mechanics import IronswornMechanics, ORACLE_LIKELIHOODS
-from phase1_agent import IronswornGMAgent
+from game.state import IronswornGameState
+from game.mechanics import IronswornMechanics, ORACLE_LIKELIHOODS
+from agent.gm import IronswornGMAgent
 
-# Import the game mechanics functions from phase1_graph
-from phase1_graph import (
+# Import the game mechanics functions from agent.graph
+from agent.graph import (
     trigger_suffer_move,
     process_suffer_chain,
     add_miss_consequences,

@@ -5,9 +5,9 @@ Runs the LangGraph turn graph in a closed loop with an LLM-powered
 "chaotic playtester" that tries to break the game through normal play,
 combat, and socially unacceptable / evil / nonsensical actions.
 
-Usage:
-    python simulate_game.py
-    python simulate_game.py --turns 100
+Usage (from project root):
+    python -m scripts.simulate_game
+    python -m scripts.simulate_game --turns 100
 """
 
 import os
@@ -22,13 +22,13 @@ from dotenv import load_dotenv
 from langfuse.openai import OpenAI
 from langgraph.types import Command
 
-from ironsworn_models import IronswornCharacter, Asset
-from phase1_models import IronswornGameState
-from phase1_mechanics import IronswornMechanics
-from phase1_rulebook import IronswornRulebook
-from phase1_agent import IronswornGMAgent
-from phase1_logger import JSONLInteractionLogger
-from phase1_graph import build_turn_graph, is_game_over
+from core.models import IronswornCharacter, Asset
+from game.state import IronswornGameState
+from game.mechanics import IronswornMechanics
+from game.rulebook import IronswornRulebook
+from agent.gm import IronswornGMAgent
+from agent.logger import JSONLInteractionLogger
+from agent.graph import build_turn_graph, is_game_over
 
 load_dotenv()
 

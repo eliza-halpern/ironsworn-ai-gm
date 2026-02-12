@@ -41,8 +41,8 @@ Test categories:
 """
 
 import unittest
-from ironsworn_models import IronswornCharacter, ProgressTrack, Rank, Asset
-from phase1_models import IronswornGameState
+from core.models import IronswornCharacter, ProgressTrack, Rank, Asset
+from game.state import IronswornGameState
 
 
 def _default_character():

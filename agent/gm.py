@@ -6,7 +6,7 @@ from langfuse.openai import OpenAI
 from langfuse import observe
 
 # Import our Architecture
-from core_architecture import (
+from core.architecture import (
     IGameMaster,
     IRulebook,
     IMechanics,

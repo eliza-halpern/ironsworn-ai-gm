@@ -1,5 +1,5 @@
 """
-phase1_graph.py — LangGraph State Machine for the Ironsworn RPG Engine.
+agent/graph.py — LangGraph State Machine for the Ironsworn RPG Engine.
 
 Defines:
   - GraphState: TypedDict tracking the full lifecycle of a turn
@@ -15,8 +15,8 @@ from langgraph.graph import StateGraph, END, START
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import interrupt
 
-from core_architecture import ActionProposal, ResolutionResult, OutcomeType
-from ironsworn_models import ProgressTrack, Rank, Condition  # Condition needed for State Guard
+from core.architecture import ActionProposal, ResolutionResult, OutcomeType
+from core.models import ProgressTrack, Rank, Condition  # Condition needed for State Guard
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -1852,7 +1852,7 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 temperature=0.9,
                 max_tokens=300,
             )
-            from phase1_agent import _trim_to_last_sentence
+            from agent.gm import _trim_to_last_sentence
             gm_reaction = _trim_to_last_sentence(response.choices[0].message.content.strip())
         except Exception:
             gm_reaction = (

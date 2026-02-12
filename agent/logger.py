@@ -3,7 +3,7 @@ import datetime
 from pathlib import Path
 from typing import Optional
 
-from core_architecture import IInteractionLogger, ActionProposal, ResolutionResult
+from core.architecture import IInteractionLogger, ActionProposal, ResolutionResult
 
 
 class JSONLInteractionLogger(IInteractionLogger):
