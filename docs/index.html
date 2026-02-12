@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ironsworn AI Game Master — Agentic AI Portfolio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:wght@700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ─── Navigation ─── -->
+<nav id="navbar">
+    <div class="nav-inner">
+        <a href="#hero" class="nav-logo">
+            <span class="logo-icon">⚔</span>
+            <span class="logo-text">Ironsworn AI</span>
+        </a>
+        <div class="nav-links">
+            <a href="#overview">Overview</a>
+            <a href="#architecture">Architecture</a>
+            <a href="#agent">Agent Design</a>
+            <a href="#graph">State Machine</a>
+            <a href="#features">Features</a>
+            <a href="#tech">Tech Stack</a>
+        </div>
+        <button class="nav-toggle" aria-label="Menu">
+            <span></span><span></span><span></span>
+        </button>
+    </div>
+</nav>
+
+<!-- ─── Hero ─── -->
+<section id="hero">
+    <div class="hero-bg"></div>
+    <div class="hero-content">
+        <p class="hero-tag">Agentic AI &middot; LangGraph &middot; Production System</p>
+        <h1 class="hero-title">
+            <span class="hero-line">AI-Powered</span>
+            <span class="hero-line accent">Game Master</span>
+        </h1>
+        <p class="hero-subtitle">
+            A full-stack agentic AI system that runs a tabletop RPG — classifying player intent,
+            orchestrating game mechanics through a LangGraph state machine, and generating
+            immersive narrative in real time.
+        </p>
+        <div class="hero-stats">
+            <div class="stat-card">
+                <span class="stat-number">6,000+</span>
+                <span class="stat-label">Lines of Python</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-number">8</span>
+                <span class="stat-label">Graph Nodes</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-number">5</span>
+                <span class="stat-label">LLM Pipelines</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-number">30+</span>
+                <span class="stat-label">Game Moves</span>
+            </div>
+        </div>
+        <div class="hero-cta">
+            <a href="https://YOUR_GITHUB_USERNAME-ironsworn-ai-gm.streamlit.app" class="btn btn-primary" target="_blank" rel="noopener">Try the Live App</a>
+            <a href="https://github.com/YOUR_GITHUB_USERNAME/ironsworn-ai-gm" class="btn btn-secondary" target="_blank" rel="noopener">View on GitHub &rarr;</a>
+        </div>
+        <div class="hero-cta" style="margin-top: 12px;">
+            <a href="#architecture" class="btn btn-secondary">Explore Architecture &darr;</a>
+        </div>
+    </div>
+    <div class="scroll-indicator">
+        <div class="scroll-line"></div>
+    </div>
+</section>
+
+<!-- ─── Overview ─── -->
+<section id="overview">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-number">01</span>
+            <h2>Project Overview</h2>
+        </div>
+        <div class="overview-grid">
+            <div class="overview-main">
+                <p class="lead">
+                    This project implements a fully autonomous AI Game Master for
+                    <strong>Ironsworn</strong>, a dark-fantasy tabletop RPG system. The AI
+                    interprets free-form natural language input, maps it to formal game mechanics,
+                    resolves dice outcomes, manages complex resource chains, and narrates results —
+                    all without human intervention.
+                </p>
+                <p>
+                    Unlike simple chatbot wrappers, this system separates <em>reasoning</em> from
+                    <em>execution</em>. An LLM classifies and proposes actions; a deterministic
+                    mechanics engine resolves them; and a LangGraph state machine orchestrates the
+                    entire pipeline with interrupts, checkpoints, and reactive branching.
+                </p>
+            </div>
+            <div class="overview-sidebar">
+                <div class="challenge-card">
+                    <h4>Core Challenges Solved</h4>
+                    <ul>
+                        <li>
+                            <strong>Intent classification</strong> — mapping ambiguous natural language
+                            to 30+ discrete game moves with context-dependent resolution
+                        </li>
+                        <li>
+                            <strong>State orchestration</strong> — managing multi-step turns with suffer
+                            chains, interrupts, and reactive GM moves
+                        </li>
+                        <li>
+                            <strong>LLM trust boundaries</strong> — constraining generative AI within
+                            deterministic game rules while preserving creative narration
+                        </li>
+                        <li>
+                            <strong>Anti-exploitation</strong> — preventing players from gaming the
+                            system with cooldowns, caps, and pushback mechanics
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ─── Architecture ─── -->
+<section id="architecture">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-number">02</span>
+            <h2>System Architecture</h2>
+        </div>
+        <p class="section-intro">
+            The system follows an interface-driven architecture with four core components,
+            enabling clean separation of concerns and future extensibility.
+        </p>
+
+        <div class="arch-diagram">
+            <div class="arch-layer arch-top">
+                <div class="arch-node main-node">
+                    <div class="node-icon">🌐</div>
+                    <h4>Web UI</h4>
+                    <p>Streamlit &middot; Two-panel layout</p>
+                    <span class="tech-badge">main_web.py</span>
+                </div>
+            </div>
+
+            <div class="arch-connector">
+                <svg viewBox="0 0 40 40"><line x1="20" y1="0" x2="20" y2="40" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4"/></svg>
+            </div>
+
+            <div class="arch-layer arch-middle">
+                <div class="arch-node">
+                    <div class="node-icon">🧠</div>
+                    <h4>IGameMaster</h4>
+                    <p>LLM Agent — intent classification, proposal generation, narration</p>
+                    <span class="tech-badge">phase1_agent.py</span>
+                </div>
+                <div class="arch-node">
+                    <div class="node-icon">🎯</div>
+                    <h4>IMechanics</h4>
+                    <p>Deterministic dice engine — exact probability over 600 outcomes</p>
+                    <span class="tech-badge">phase1_mechanics.py</span>
+                </div>
+            </div>
+
+            <div class="arch-connector">
+                <svg viewBox="0 0 40 40"><line x1="20" y1="0" x2="20" y2="40" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4"/></svg>
+            </div>
+
+            <div class="arch-layer arch-middle">
+                <div class="arch-node">
+                    <div class="node-icon">📦</div>
+                    <h4>IGameState</h4>
+                    <p>Character memory — stats, tracks, conditions, bonds</p>
+                    <span class="tech-badge">phase1_models.py</span>
+                </div>
+                <div class="arch-node">
+                    <div class="node-icon">📖</div>
+                    <h4>IRulebook</h4>
+                    <p>Datasworn JSON — move text, oracle tables, resolution rules</p>
+                    <span class="tech-badge">phase1_rulebook.py</span>
+                </div>
+            </div>
+
+            <div class="arch-connector">
+                <svg viewBox="0 0 40 40"><line x1="20" y1="0" x2="20" y2="40" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4"/></svg>
+            </div>
+
+            <div class="arch-layer arch-bottom">
+                <div class="arch-node orchestrator-node">
+                    <div class="node-icon">⚡</div>
+                    <h4>LangGraph Orchestrator</h4>
+                    <p>State machine — checkpoints, interrupts, conditional routing, reactive chains</p>
+                    <span class="tech-badge">phase1_graph.py</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="arch-principles">
+            <div class="principle">
+                <h5>Interface-First Design</h5>
+                <p>Abstract base classes (IGameMaster, IGameState, IMechanics, IRulebook) define contracts. Implementations can be swapped without touching orchestration.</p>
+            </div>
+            <div class="principle">
+                <h5>LLM Trust Boundary</h5>
+                <p>LLMs classify and narrate; they never roll dice or modify state directly. All mutations flow through the deterministic mechanics engine.</p>
+            </div>
+            <div class="principle">
+                <h5>Closure-Based Injection</h5>
+                <p>Game objects are captured by closure in the graph builder, not serialized into state — keeping GraphState lean and picklable.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ─── Agent Design ─── -->
+<section id="agent">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-number">03</span>
+            <h2>Agent Design</h2>
+        </div>
+        <p class="section-intro">
+            The AI Game Master uses a multi-stage pipeline with Theory of Mind
+            enhancements to interpret ambiguous player input and produce mechanically
+            correct, narratively rich responses.
+        </p>
+
+        <div class="pipeline">
+            <div class="pipeline-stage">
+                <div class="stage-header">
+                    <span class="stage-num">1</span>
+                    <h4>perceive_intent</h4>
+                    <span class="temp-badge">temp=0.0</span>
+                </div>
+                <p>
+                    Classifies free-text input to one of 30+ game moves with a confidence
+                    score. Uses JSON-mode structured output. Enriched with combat context,
+                    resource state, and active vow information.
+                </p>
+                <div class="stage-detail">
+                    <code>Input: "I charge the beast with my spear"</code>
+                    <code>Output: { move_id: "strike", confidence: 0.92, target: "beast" }</code>
+                </div>
+            </div>
+
+            <div class="pipeline-arrow">→</div>
+
+            <div class="pipeline-stage">
+                <div class="stage-header">
+                    <span class="stage-num">2</span>
+                    <h4>propose_action</h4>
+                    <span class="temp-badge">temp=0.3</span>
+                </div>
+                <p>
+                    Selects the optimal stat for the move, calculates exact odds via
+                    probability enumeration, and builds a human-readable proposal.
+                    Graph pauses here for player confirmation via LangGraph interrupt.
+                </p>
+                <div class="stage-detail">
+                    <code>Proposal: "Strike using Iron (3) — 58% chance of success"</code>
+                </div>
+            </div>
+
+            <div class="pipeline-arrow">→</div>
+
+            <div class="pipeline-stage">
+                <div class="stage-header">
+                    <span class="stage-num">3</span>
+                    <h4>execute_turn</h4>
+                    <span class="temp-badge">deterministic</span>
+                </div>
+                <p>
+                    Delegates to the mechanics engine. Rolls dice, applies resource
+                    changes, triggers suffer chains (e.g., health loss → Endure Harm →
+                    Face Death). Zero LLM involvement — purely rule-based.
+                </p>
+                <div class="stage-detail">
+                    <code>d6(4) + iron(3) = 7 vs [2, 9] → Weak Hit</code>
+                </div>
+            </div>
+
+            <div class="pipeline-arrow">→</div>
+
+            <div class="pipeline-stage">
+                <div class="stage-header">
+                    <span class="stage-num">4</span>
+                    <h4>narrate_outcome</h4>
+                    <span class="temp-badge">temp=0.7</span>
+                </div>
+                <p>
+                    Generates narrative prose grounded in dice results, rule text, and
+                    character condition. Vitality-aware — adjusts tone based on
+                    health/spirit levels. Never contradicts mechanical outcomes.
+                </p>
+                <div class="stage-detail">
+                    <code>"Your spear finds flesh, but the beast's claws rake your side..."</code>
+                </div>
+            </div>
+        </div>
+
+        <!-- Theory of Mind -->
+        <div class="tom-section">
+            <h3>Theory of Mind Enhancements</h3>
+            <p class="tom-intro">
+                The classification system goes beyond simple pattern matching with five
+                cognitive theories that disambiguate player intent:
+            </p>
+            <div class="tom-grid">
+                <div class="tom-card">
+                    <div class="tom-letter">A</div>
+                    <h5>Implicit Objective</h5>
+                    <p>Reasons about what the player is <em>trying to achieve</em>, not just what they literally said. "I search the room" → Gather Information, not Secure an Advantage.</p>
+                </div>
+                <div class="tom-card">
+                    <div class="tom-letter">B</div>
+                    <h5>Negative Constraints</h5>
+                    <p>Explicitly defines what each move is <em>not</em>. Prevents misclassification by establishing clear boundaries between similar moves.</p>
+                </div>
+                <div class="tom-card">
+                    <div class="tom-letter">C</div>
+                    <h5>Double-Barreled Actions</h5>
+                    <p>When input contains multiple actions, prioritizes the <em>riskiest</em> one. "I dodge and strike" → Strike (higher stakes than Face Danger).</p>
+                </div>
+                <div class="tom-card">
+                    <div class="tom-letter">D</div>
+                    <h5>Aggressive Narrative</h5>
+                    <p>Handles taunting and provocation correctly. "I mock the guard" → Compel (provoke), not a narrative-only response.</p>
+                </div>
+                <div class="tom-card">
+                    <div class="tom-letter">E</div>
+                    <h5>Resource Guard</h5>
+                    <p>Tracks resource consumption across turns, preventing actions that would cause impossible state (e.g., supply costs when supply is zero).</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ─── State Machine ─── -->
+<section id="graph">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-number">04</span>
+            <h2>LangGraph State Machine</h2>
+        </div>
+        <p class="section-intro">
+            The orchestration layer is a compiled LangGraph StateGraph with 8 nodes,
+            conditional edges, interrupt-based human-in-the-loop confirmation, and
+            MemorySaver checkpointing.
+        </p>
+
+        <div class="graph-visual">
+            <div class="graph-flow">
+                <div class="g-node g-start">START</div>
+                <div class="g-arrow">→</div>
+                <div class="g-node g-check">check_vitality</div>
+                <div class="g-arrow">→</div>
+                <div class="g-node g-parse">parse</div>
+                <div class="g-arrow g-branch">
+                    <span class="g-label-up">low confidence</span>
+                    <span class="g-label-down">high confidence</span>
+                </div>
+                <div class="g-fork">
+                    <div class="g-path g-path-up">
+                        <div class="g-node g-clarify">clarify</div>
+                        <div class="g-arrow g-curve-down">↘</div>
+                    </div>
+                    <div class="g-path g-path-down">
+                        <div class="g-node g-propose">propose</div>
+                    </div>
+                </div>
+                <div class="g-arrow">→</div>
+                <div class="g-node g-execute">execute</div>
+                <div class="g-arrow g-branch">
+                    <span class="g-label-up">hit</span>
+                    <span class="g-label-mid">miss</span>
+                    <span class="g-label-down">death</span>
+                </div>
+                <div class="g-fork g-fork-three">
+                    <div class="g-path">
+                        <div class="g-node g-narrate">narrate</div>
+                    </div>
+                    <div class="g-path">
+                        <div class="g-node g-gm">gm_move</div>
+                    </div>
+                    <div class="g-path">
+                        <div class="g-node g-death">game_over</div>
+                    </div>
+                </div>
+                <div class="g-arrow">→</div>
+                <div class="g-node g-end">END</div>
+            </div>
+        </div>
+
+        <div class="graph-details">
+            <div class="graph-detail-card">
+                <h5>Conditional Routing</h5>
+                <p>
+                    After <code>parse</code>, confidence below threshold routes to
+                    <code>clarify</code> for disambiguation. After <code>execute</code>,
+                    outcome determines whether to narrate, trigger a reactive GM move,
+                    or end the game.
+                </p>
+            </div>
+            <div class="graph-detail-card">
+                <h5>Human-in-the-Loop</h5>
+                <p>
+                    The <code>propose</code> node uses <code>langgraph.types.interrupt()</code>
+                    to pause execution and present odds to the player. Execution resumes
+                    only after confirmation via <code>Command(resume=...)</code>.
+                </p>
+            </div>
+            <div class="graph-detail-card">
+                <h5>Suffer Chains</h5>
+                <p>
+                    The <code>execute</code> node triggers reactive chains: health loss
+                    → Endure Harm → (if conditions met) Face Death. These cascade
+                    automatically within a single graph traversal.
+                </p>
+            </div>
+            <div class="graph-detail-card">
+                <h5>Checkpointing & Undo</h5>
+                <p>
+                    MemorySaver provides per-thread checkpointing. A snapshot system
+                    captures full game state before each roll, enabling single-action
+                    undo without replaying the entire game.
+                </p>
+            </div>
+        </div>
+
+        <!-- GraphState schema -->
+        <div class="state-schema">
+            <h4>GraphState Schema</h4>
+            <div class="schema-code">
+<pre><code><span class="kw">class</span> <span class="cls">GraphState</span>(<span class="cls">TypedDict</span>):
+    <span class="cmt"># Input</span>
+    <span class="var">user_input</span>: <span class="typ">str</span>
+
+    <span class="cmt"># Classification</span>
+    <span class="var">move_id</span>: <span class="typ">str</span>
+    <span class="var">confidence</span>: <span class="typ">float</span>
+    <span class="var">turn_type</span>: <span class="typ">str</span>        <span class="cmt"># "move" | "narrative" | "pushback" | "blocked"</span>
+    <span class="var">target_name</span>: <span class="typ">str</span>
+
+    <span class="cmt"># Proposal</span>
+    <span class="var">proposal</span>: <span class="typ">Optional[ActionProposal]</span>
+    <span class="var">proposal_text</span>: <span class="typ">str</span>
+
+    <span class="cmt"># Resolution</span>
+    <span class="var">resolution</span>: <span class="typ">Optional[ResolutionResult]</span>
+    <span class="var">pending_moves</span>: <span class="typ">List[dict]</span>   <span class="cmt"># Suffer chain queue</span>
+    <span class="var">outcome_label</span>: <span class="typ">str</span>
+
+    <span class="cmt"># Narration</span>
+    <span class="var">narration</span>: <span class="typ">str</span>
+    <span class="var">game_over</span>: <span class="typ">bool</span></code></pre>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ─── Features ─── -->
+<section id="features">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-number">05</span>
+            <h2>Key Features</h2>
+        </div>
+
+        <div class="features-grid">
+            <div class="feature-card">
+                <div class="feature-icon">⚔️</div>
+                <h4>Combat System</h4>
+                <p>
+                    Full Ironsworn combat: Enter the Fray, Strike, Clash, End the Fight.
+                    Progress-track resolution with rank-scaled difficulty. Turn the Tide
+                    once-per-fight mechanic. Automatic harm/stress cascades.
+                </p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">🎲</div>
+                <h4>Exact Probability Engine</h4>
+                <p>
+                    Enumerates all 600 combinations (d6 &times; d10 &times; d10) for exact
+                    outcome probabilities. No Monte Carlo approximation — players see real
+                    odds before committing to action.
+                </p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">📜</div>
+                <h4>Vow & Quest Tracking</h4>
+                <p>
+                    Iron vow lifecycle management: Swear, Reach Milestone, Fulfill, or
+                    Forsake. Automatic milestone detection. Vow cap prevents exploitation.
+                    XP awarded on completion scaled by rank.
+                </p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">🔮</div>
+                <h4>Oracle System</h4>
+                <p>
+                    Ask the Oracle with configurable likelihood. Pay the Price consequence
+                    table. Random oracle events (10% per turn). Multiple table types:
+                    action, theme, location, NPC, region.
+                </p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">🛡️</div>
+                <h4>Anti-Cheese Defenses</h4>
+                <p>
+                    Vow cap (max 2 active). Prep cooldown (no consecutive Secure an Advantage).
+                    Tactical cooldown on failed moves. Miss-state injection. Escalating
+                    pushback with spirit penalties.
+                </p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">💀</div>
+                <h4>Reactive Suffer Chains</h4>
+                <p>
+                    Automatic cascading: health decrease &rarr; Endure Harm &rarr; Wounded
+                    &rarr; Face Death. Conditions compound. Game-over detection at terminal
+                    state. No manual bookkeeping required.
+                </p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">🌐</div>
+                <h4>Web Interface</h4>
+                <p>
+                    Two-panel Streamlit UI: "The Psyche" (character sheet, agent reasoning)
+                    and "The World" (narrative log). Save/load, undo, meta-commands, dark
+                    atmospheric theme.
+                </p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">📊</div>
+                <h4>Observability</h4>
+                <p>
+                    Langfuse integration for LLM call tracing. JSONL structured logging
+                    captures full turn data. Agent reasoning exposed in UI for
+                    transparency and debugging.
+                </p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ─── Tech Stack ─── -->
+<section id="tech">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-number">06</span>
+            <h2>Tech Stack</h2>
+        </div>
+
+        <div class="tech-grid">
+            <div class="tech-category">
+                <h4>Orchestration</h4>
+                <div class="tech-items">
+                    <div class="tech-item">
+                        <span class="tech-name">LangGraph</span>
+                        <span class="tech-desc">State machine, checkpointing, interrupts</span>
+                    </div>
+                </div>
+            </div>
+            <div class="tech-category">
+                <h4>AI / LLM</h4>
+                <div class="tech-items">
+                    <div class="tech-item">
+                        <span class="tech-name">OpenAI GPT-4o-mini</span>
+                        <span class="tech-desc">Classification, stat selection, narration</span>
+                    </div>
+                    <div class="tech-item">
+                        <span class="tech-name">Langfuse</span>
+                        <span class="tech-desc">LLM observability and cost tracking</span>
+                    </div>
+                </div>
+            </div>
+            <div class="tech-category">
+                <h4>Backend</h4>
+                <div class="tech-items">
+                    <div class="tech-item">
+                        <span class="tech-name">Python</span>
+                        <span class="tech-desc">Core language (6,000+ lines)</span>
+                    </div>
+                    <div class="tech-item">
+                        <span class="tech-name">Pydantic</span>
+                        <span class="tech-desc">Data validation and serialization</span>
+                    </div>
+                </div>
+            </div>
+            <div class="tech-category">
+                <h4>Frontend</h4>
+                <div class="tech-items">
+                    <div class="tech-item">
+                        <span class="tech-name">Streamlit</span>
+                        <span class="tech-desc">Reactive web UI with session state</span>
+                    </div>
+                </div>
+            </div>
+            <div class="tech-category">
+                <h4>Data</h4>
+                <div class="tech-items">
+                    <div class="tech-item">
+                        <span class="tech-name">Datasworn JSON</span>
+                        <span class="tech-desc">Ironsworn ruleset (moves, oracles, tables)</span>
+                    </div>
+                    <div class="tech-item">
+                        <span class="tech-name">JSONL Logger</span>
+                        <span class="tech-desc">Structured interaction logging</span>
+                    </div>
+                </div>
+            </div>
+            <div class="tech-category">
+                <h4>Patterns</h4>
+                <div class="tech-items">
+                    <div class="tech-item">
+                        <span class="tech-name">Interface-driven architecture</span>
+                        <span class="tech-desc">ABC contracts for all components</span>
+                    </div>
+                    <div class="tech-item">
+                        <span class="tech-name">Human-in-the-loop</span>
+                        <span class="tech-desc">Interrupt-based confirmation flow</span>
+                    </div>
+                    <div class="tech-item">
+                        <span class="tech-name">Structured output</span>
+                        <span class="tech-desc">JSON-mode LLM responses</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ─── Code Highlights ─── -->
+<section id="code">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-number">07</span>
+            <h2>Code Highlights</h2>
+        </div>
+
+        <div class="code-tabs">
+            <button class="code-tab active" data-tab="graph-build">Graph Builder</button>
+            <button class="code-tab" data-tab="intent">Intent Classification</button>
+            <button class="code-tab" data-tab="probability">Probability Engine</button>
+            <button class="code-tab" data-tab="state">State Schema</button>
+        </div>
+
+        <div class="code-panels">
+            <div class="code-panel active" id="panel-graph-build">
+                <div class="code-meta">
+                    <span>phase1_graph.py</span>
+                    <span>LangGraph state machine construction</span>
+                </div>
+<pre class="code-block"><code><span class="kw">def</span> <span class="fn">build_turn_graph</span>(gm, state, mechanics, rulebook, logger):
+    <span class="str">"""Factory: compile the LangGraph StateGraph."""</span>
+    graph = StateGraph(GraphState)
+
+    <span class="cmt"># Register nodes</span>
+    graph.add_node(<span class="str">"check_vitality"</span>, check_vitality_node)
+    graph.add_node(<span class="str">"parse"</span>,           parse_node)
+    graph.add_node(<span class="str">"clarify"</span>,        clarify_node)
+    graph.add_node(<span class="str">"propose"</span>,        propose_node)
+    graph.add_node(<span class="str">"execute"</span>,        execute_node)
+    graph.add_node(<span class="str">"narrate"</span>,        narrate_node)
+    graph.add_node(<span class="str">"gm_move"</span>,        gm_move_node)
+    graph.add_node(<span class="str">"game_over"</span>,      game_over_node)
+
+    <span class="cmt"># Edges</span>
+    graph.add_edge(START, <span class="str">"check_vitality"</span>)
+    graph.add_edge(<span class="str">"check_vitality"</span>, <span class="str">"parse"</span>)
+    graph.add_conditional_edges(<span class="str">"parse"</span>, route_after_parse)
+    graph.add_edge(<span class="str">"clarify"</span>, <span class="str">"propose"</span>)
+    graph.add_edge(<span class="str">"propose"</span>, <span class="str">"execute"</span>)
+    graph.add_conditional_edges(<span class="str">"execute"</span>, route_after_execute)
+    graph.add_edge(<span class="str">"narrate"</span>, END)
+    graph.add_edge(<span class="str">"gm_move"</span>, END)
+    graph.add_edge(<span class="str">"game_over"</span>, END)
+
+    <span class="kw">return</span> graph.compile(checkpointer=MemorySaver())</code></pre>
+            </div>
+
+            <div class="code-panel" id="panel-intent">
+                <div class="code-meta">
+                    <span>phase1_agent.py</span>
+                    <span>Multi-theory intent classification</span>
+                </div>
+<pre class="code-block"><code><span class="kw">def</span> <span class="fn">perceive_intent</span>(self, user_input, context):
+    <span class="str">"""Classify player input into a game move via structured LLM output."""</span>
+    system_prompt = <span class="str">f"""You are the Ironsworn Game Master.
+Classify the player's action into a move_id.
+
+<span class="cmt"># Theory A — Implicit Objective</span>
+Reason about what the player is TRYING to achieve.
+
+<span class="cmt"># Theory B — Negative Constraints</span>
+{self._build_negative_constraints(context)}
+
+<span class="cmt"># Theory C — Double-Barreled Actions</span>
+If multiple actions, pick the RISKIEST one.
+
+<span class="cmt"># Theory D — Aggressive Narrative</span>
+Taunts and provocations → Compel, not narrative.
+
+<span class="cmt"># Theory E — Resource Guard</span>
+Current resources: {context.resource_summary}
+"""</span>
+
+    response = self.llm.chat.completions.create(
+        model=<span class="str">"gpt-4o-mini"</span>,
+        temperature=<span class="num">0.0</span>,
+        response_format={<span class="str">"type"</span>: <span class="str">"json_object"</span>},
+        messages=[...]
+    )
+    <span class="kw">return</span> json.loads(response.choices[<span class="num">0</span>].message.content)</code></pre>
+            </div>
+
+            <div class="code-panel" id="panel-probability">
+                <div class="code-meta">
+                    <span>phase1_mechanics.py</span>
+                    <span>Exact probability enumeration</span>
+                </div>
+<pre class="code-block"><code><span class="kw">def</span> <span class="fn">calculate_odds</span>(self, action_score):
+    <span class="str">"""Enumerate all 600 d6×d10×d10 outcomes for exact probabilities."""</span>
+    strong_hit = weak_hit = miss = <span class="num">0</span>
+    total = <span class="num">6 * 10 * 10</span>  <span class="cmt"># 600 combinations</span>
+
+    <span class="kw">for</span> d6 <span class="kw">in</span> range(<span class="num">1</span>, <span class="num">7</span>):
+        score = d6 + action_score
+        <span class="kw">for</span> c1 <span class="kw">in</span> range(<span class="num">1</span>, <span class="num">11</span>):
+            <span class="kw">for</span> c2 <span class="kw">in</span> range(<span class="num">1</span>, <span class="num">11</span>):
+                <span class="kw">if</span> score > c1 <span class="kw">and</span> score > c2:
+                    strong_hit += <span class="num">1</span>
+                <span class="kw">elif</span> score > c1 <span class="kw">or</span> score > c2:
+                    weak_hit += <span class="num">1</span>
+                <span class="kw">else</span>:
+                    miss += <span class="num">1</span>
+
+    <span class="kw">return</span> {
+        <span class="str">"strong_hit"</span>: strong_hit / total,
+        <span class="str">"weak_hit"</span>:   weak_hit / total,
+        <span class="str">"miss"</span>:       miss / total,
+    }</code></pre>
+            </div>
+
+            <div class="code-panel" id="panel-state">
+                <div class="code-meta">
+                    <span>core_architecture.py</span>
+                    <span>Shared data contracts</span>
+                </div>
+<pre class="code-block"><code><span class="kw">class</span> <span class="cls">OutcomeType</span>(Enum):
+    CRITICAL_SUCCESS = <span class="str">"Critical Success"</span>   <span class="cmt"># Strong Hit + Match</span>
+    SUCCESS          = <span class="str">"Success"</span>            <span class="cmt"># Strong Hit</span>
+    PARTIAL          = <span class="str">"Partial Success"</span>    <span class="cmt"># Weak Hit</span>
+    FAILURE          = <span class="str">"Failure"</span>            <span class="cmt"># Miss</span>
+    CRITICAL_FAILURE = <span class="str">"Critical Failure"</span>   <span class="cmt"># Miss + Match</span>
+
+<span class="dec">@dataclass</span>
+<span class="kw">class</span> <span class="cls">ResolutionResult</span>:
+    <span class="str">"""The 'Receipt' returned by the Mechanics engine."""</span>
+    outcome:          OutcomeType
+    score:            <span class="typ">int</span>
+    rolls:            List[DieRoll]
+    match_trigger:    <span class="typ">bool</span>
+    resource_updates: Dict[<span class="typ">str</span>, <span class="typ">int</span>]
+    narrative_cues:   List[<span class="typ">str</span>]
+    raw_formula:      <span class="typ">str</span>     <span class="cmt"># e.g. "d6(4) + edge(3) vs 2, 4"</span></code></pre>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ─── File Map ─── -->
+<section id="files">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-number">08</span>
+            <h2>Project Structure</h2>
+        </div>
+
+        <div class="file-tree">
+            <div class="file-item file-dir">
+                <span class="file-name">rpg-agent-project/</span>
+            </div>
+            <div class="file-item" data-lines="1441">
+                <span class="file-icon">🌐</span>
+                <span class="file-name">main_web.py</span>
+                <span class="file-desc">Streamlit web UI — two-panel layout, session management</span>
+                <span class="file-lines">1,441 lines</span>
+            </div>
+            <div class="file-item" data-lines="1968">
+                <span class="file-icon">⚡</span>
+                <span class="file-name">phase1_graph.py</span>
+                <span class="file-desc">LangGraph state machine — nodes, edges, conditional routing</span>
+                <span class="file-lines">1,968 lines</span>
+            </div>
+            <div class="file-item" data-lines="1000">
+                <span class="file-icon">🧠</span>
+                <span class="file-name">phase1_agent.py</span>
+                <span class="file-desc">LLM Game Master — intent classification, narration, Theory of Mind</span>
+                <span class="file-lines">1,000 lines</span>
+            </div>
+            <div class="file-item" data-lines="350">
+                <span class="file-icon">🎯</span>
+                <span class="file-name">phase1_mechanics.py</span>
+                <span class="file-desc">Deterministic dice engine — probability, resolution, suffer chains</span>
+                <span class="file-lines">350 lines</span>
+            </div>
+            <div class="file-item" data-lines="284">
+                <span class="file-icon">📦</span>
+                <span class="file-name">phase1_models.py</span>
+                <span class="file-desc">Game state — character, progress tracks, conditions, resources</span>
+                <span class="file-lines">284 lines</span>
+            </div>
+            <div class="file-item" data-lines="252">
+                <span class="file-icon">📖</span>
+                <span class="file-name">phase1_rulebook.py</span>
+                <span class="file-desc">Datasworn JSON loader — move text, oracle tables, rules</span>
+                <span class="file-lines">252 lines</span>
+            </div>
+            <div class="file-item" data-lines="245">
+                <span class="file-icon">🏗️</span>
+                <span class="file-name">core_architecture.py</span>
+                <span class="file-desc">Interface definitions — ABCs, shared data contracts, enums</span>
+                <span class="file-lines">245 lines</span>
+            </div>
+            <div class="file-item" data-lines="145">
+                <span class="file-icon">🗡️</span>
+                <span class="file-name">ironsworn_models.py</span>
+                <span class="file-desc">Pydantic character models — stats, assets, progress tracks</span>
+                <span class="file-lines">145 lines</span>
+            </div>
+            <div class="file-item" data-lines="80">
+                <span class="file-icon">📊</span>
+                <span class="file-name">phase1_logger.py</span>
+                <span class="file-desc">JSONL interaction logger — structured turn data</span>
+                <span class="file-lines">80 lines</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ─── Footer ─── -->
+<footer>
+    <div class="container">
+        <div class="footer-content">
+            <div class="footer-links" style="display:flex;justify-content:center;gap:24px;margin-bottom:20px;">
+                <a href="https://YOUR_GITHUB_USERNAME-ironsworn-ai-gm.streamlit.app" class="btn btn-primary" target="_blank" rel="noopener">Try the Live App</a>
+                <a href="https://github.com/YOUR_GITHUB_USERNAME/ironsworn-ai-gm" class="btn btn-secondary" target="_blank" rel="noopener">View on GitHub</a>
+            </div>
+            <p class="footer-tagline">Built with LangGraph, OpenAI, and a love for tabletop RPGs.</p>
+            <p class="footer-note">Portfolio documentation for the Ironsworn AI Game Master project.</p>
+        </div>
+    </div>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>

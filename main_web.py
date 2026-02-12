@@ -838,182 +838,132 @@ def _handle_pushback():
 def handle_meta_command(user_input):
     """Handle meta-commands that don't go through the graph. Returns True if handled."""
     cmd = user_input.strip().lower()
-    state = st.session_state.state
-    hero = st.session_state.hero
-    mechanics = st.session_state.mechanics
-    rulebook = st.session_state.rulebook
-
-    if cmd in ("help", "?"):
-        st.session_state.agent_reasoning = (
-            "COMMANDS\n"
-            "status / tracks — Stats & progress\n"
-            "undo — Revert last roll\n"
-            "oracle — Oracle tables\n"
-            "oracle <table> — Roll an oracle\n"
-            "oracle ask [odds] — Yes/no question\n"
-            "oracle ptp — Pay the Price\n"
-            "rules <keyword> — Search moves\n"
-            "advance — Spend XP\n"
-            "milestone — Mark vow progress\n"
-            "forsake — Abandon a vow\n"
-            "help / ? — This help\n"
-            "quit / exit — End session"
-        )
-        return True
 
     if cmd == "undo":
-        if st.session_state.last_snapshot:
-            state.load_snapshot(st.session_state.last_snapshot)
-            st.session_state.last_snapshot = None
-            st.session_state.agent_reasoning = "State restored to before last roll."
-            if st.session_state.narrative_log:
-                st.session_state.narrative_log.pop()
-        else:
-            st.session_state.agent_reasoning = "Nothing to undo."
-        return True
-
-    if cmd in ("status", "tracks"):
-        st.session_state.agent_reasoning = "Displaying full character status."
+        _do_undo()
         return True
 
     if cmd.startswith("oracle"):
-        add_narrative(user_input, role="user", subtype="command")
-        parts = user_input.split(maxsplit=2)
-
-        if len(parts) >= 2 and parts[1].lower() == "ask":
-            likelihood = parts[2].strip() if len(parts) > 2 else "50/50"
-            oracle_result = mechanics.resolve_oracle_roll(likelihood)
-            answer = oracle_result["answer"].upper()
-            roll_val = oracle_result["roll"]
-            threshold = oracle_result["threshold"]
-            add_narrative(
-                f"**Ask the Oracle** ({likelihood}, threshold {threshold})\n\n"
-                f"d100: **{roll_val}** → **{answer}**",
-                role="oracle",
-                subtype="oracle_ask",
-            )
-        elif len(parts) >= 2 and parts[1].lower() == "ptp":
-            ptp_result = mechanics.resolve_pay_the_price()
-            add_narrative(
-                f"**Pay the Price** (d100: {ptp_result['roll']}): {ptp_result['result']}",
-                role="oracle",
-                subtype="pay_the_price",
-            )
-        elif len(parts) < 2:
-            tables = (
-                sorted(rulebook.oracles_index.keys()) if rulebook.oracles_index else []
-            )
-            msg = (
-                "**Oracle Tables:** " + ", ".join(tables)
-                if tables
-                else "No oracle tables loaded."
-            )
-            add_narrative(msg, role="oracle", subtype="oracle_list")
-        else:
-            table_name = parts[1].strip()
-            table = rulebook.get_oracle_table(table_name)
-            roll = random.choice(table)
-            add_narrative(
-                f"**Table: {table_name}** → *{roll}*",
-                role="oracle",
-                subtype="oracle_roll",
-            )
-
-        st.session_state.agent_reasoning = "Oracle consulted."
-        return True
-
-    if cmd.startswith("rules"):
-        parts = user_input.split(maxsplit=1)
-        if len(parts) < 2 or not parts[1].strip():
-            st.session_state.agent_reasoning = "Usage: rules <keyword>"
-        else:
-            query = parts[1].strip()
-            matches = rulebook.search_rules(query)
-            if not matches:
-                st.session_state.agent_reasoning = f"No moves matching '{query}'."
-            else:
-                lines = []
-                for m in matches:
-                    text = rulebook.get_move_text(m)
-                    lines.append(f"**{m}**: {text[:100]}...")
-                st.session_state.agent_reasoning = "Rules found:\n" + "\n".join(lines)
-        return True
-
-    if cmd.startswith("advance"):
-        xp_avail = state.character.xp_earned - state.character.xp_spent
-        st.session_state.agent_reasoning = (
-            f"XP available: {xp_avail}\n"
-            f"- 3 XP to add a new asset\n"
-            f"- 2 XP to upgrade an existing asset\n"
-            "Use 'advance new <name>' or 'advance upgrade'."
-        )
-        parts = user_input.split(maxsplit=2)
-        if len(parts) >= 2 and parts[1].lower() == "new":
-            if xp_avail < 3:
-                st.session_state.agent_reasoning += "\nNot enough XP (need 3)."
-            else:
-                asset_name = parts[2].strip() if len(parts) > 2 else "New Asset"
-                new_asset = Asset(
-                    name=asset_name,
-                    category="Acquired",
-                    abilities=["(Describe ability)"],
-                )
-                state.character.assets.append(new_asset)
-                state.character.xp_spent += 3
-                st.session_state.agent_reasoning += (
-                    f"\nAdded asset: {asset_name} (spent 3 XP)"
-                )
-        elif len(parts) >= 2 and parts[1].lower() == "upgrade":
-            if xp_avail < 2:
-                st.session_state.agent_reasoning += "\nNot enough XP (need 2)."
-            else:
-                state.character.xp_spent += 2
-                st.session_state.agent_reasoning += "\nUpgraded asset (spent 2 XP)"
+        _do_oracle(user_input)
         return True
 
     if cmd.startswith("milestone"):
-        add_narrative(user_input, role="user", subtype="command")
-        vow_tracks = state.find_tracks_by_type("vow")
-        if not vow_tracks:
-            st.session_state.agent_reasoning = "No active vows to mark progress on."
-        else:
-            vow_items = list(vow_tracks.items())
-            # Auto-pick the first vow for simplicity; could add a selectbox
-            vow_key, vow = vow_items[0]
-            ticks_added = vow.mark_progress()
-            boxes_added = ticks_added // 4
-            st.session_state.agent_reasoning = (
-                f"Reach a Milestone! Marked {boxes_added} progress on "
-                f"{vow.name}: {vow.progress_display}"
-            )
-            if vow.progress_score >= 8:
-                st.session_state.agent_reasoning += (
-                    f"\nVow progress high ({vow.progress_score}/10) — Fulfill Your Vow!"
-                )
+        _do_milestone()
         return True
 
     if cmd.startswith("forsake"):
-        add_narrative(user_input, role="user", subtype="command")
-        vow_tracks = state.find_tracks_by_type("vow")
-        if not vow_tracks:
-            st.session_state.agent_reasoning = "No active vows to forsake."
-            return True
-        vow_items = list(vow_tracks.items())
-        vow_key, vow = vow_items[0]
-        spirit_cost = FORSAKE_VOW_SPIRIT_COST.get(vow.rank, 2)
-        # Set up a forsake interrupt for the user to confirm
-        st.session_state.pending_interrupt = {
-            "type": "forsake_meta",
-            "vow_key": vow_key,
-            "vow_name": vow.name,
-            "spirit_cost": spirit_cost,
-        }
-        st.session_state.agent_reasoning = (
-            f"Forsaking **{vow.name}** costs **-{spirit_cost}** spirit.\nConfirm below."
-        )
+        _do_forsake()
         return True
 
     return False
+
+
+def _do_undo():
+    """Revert the last roll."""
+    state = st.session_state.state
+    if st.session_state.last_snapshot:
+        state.load_snapshot(st.session_state.last_snapshot)
+        st.session_state.last_snapshot = None
+        add_narrative(
+            "*The threads of fate unravel — the last moment is undone.*",
+            role="system", subtype="system",
+        )
+        if st.session_state.narrative_log and len(st.session_state.narrative_log) > 1:
+            st.session_state.narrative_log.pop()  # remove the undo message itself is kept
+    else:
+        st.toast("Nothing to undo.", icon="⚠️")
+
+
+def _do_oracle(user_input="oracle"):
+    """Consult the oracle tables."""
+    mechanics = st.session_state.mechanics
+    rulebook = st.session_state.rulebook
+    parts = user_input.split(maxsplit=2)
+
+    if len(parts) >= 2 and parts[1].lower() == "ask":
+        likelihood = parts[2].strip() if len(parts) > 2 else "50/50"
+        oracle_result = mechanics.resolve_oracle_roll(likelihood)
+        answer = oracle_result["answer"].upper()
+        roll_val = oracle_result["roll"]
+        threshold = oracle_result["threshold"]
+        add_narrative(
+            f"**Ask the Oracle** ({likelihood}, threshold {threshold})\n\n"
+            f"d100: **{roll_val}** → **{answer}**",
+            role="oracle",
+            subtype="oracle_ask",
+        )
+    elif len(parts) >= 2 and parts[1].lower() == "ptp":
+        ptp_result = mechanics.resolve_pay_the_price()
+        add_narrative(
+            f"**Pay the Price** (d100: {ptp_result['roll']}): {ptp_result['result']}",
+            role="oracle",
+            subtype="pay_the_price",
+        )
+    elif len(parts) < 2:
+        # Default: Ask the Oracle with 50/50 odds
+        oracle_result = mechanics.resolve_oracle_roll("50/50")
+        answer = oracle_result["answer"].upper()
+        roll_val = oracle_result["roll"]
+        threshold = oracle_result["threshold"]
+        add_narrative(
+            f"**Ask the Oracle** (50/50, threshold {threshold})\n\n"
+            f"d100: **{roll_val}** → **{answer}**",
+            role="oracle",
+            subtype="oracle_ask",
+        )
+    else:
+        table_name = parts[1].strip()
+        table = rulebook.get_oracle_table(table_name)
+        roll = random.choice(table)
+        add_narrative(
+            f"**Table: {table_name}** → *{roll}*",
+            role="oracle",
+            subtype="oracle_roll",
+        )
+
+
+def _do_milestone():
+    """Mark progress on the first active vow."""
+    state = st.session_state.state
+    vow_tracks = state.find_tracks_by_type("vow")
+    if not vow_tracks:
+        st.toast("No active vows to mark progress on.", icon="⚠️")
+        return
+    vow_items = list(vow_tracks.items())
+    vow_key, vow = vow_items[0]
+    ticks_added = vow.mark_progress()
+    boxes_added = ticks_added // 4
+    add_narrative(
+        f"**Reach a Milestone!** Marked {boxes_added} progress on "
+        f"*{vow.name}*: {vow.progress_display}",
+        role="system", subtype="system",
+    )
+    if vow.progress_score >= 8:
+        st.toast(
+            f"Vow progress high ({vow.progress_score}/10) — Fulfill Your Vow!",
+            icon="⚔️",
+        )
+
+
+def _do_forsake():
+    """Forsake the first active vow (with confirmation)."""
+    state = st.session_state.state
+    vow_tracks = state.find_tracks_by_type("vow")
+    if not vow_tracks:
+        st.toast("No active vows to forsake.", icon="⚠️")
+        return
+    vow_items = list(vow_tracks.items())
+    vow_key, vow = vow_items[0]
+    spirit_cost = FORSAKE_VOW_SPIRIT_COST.get(vow.rank, 2)
+    st.session_state.pending_interrupt = {
+        "type": "forsake_meta",
+        "vow_key": vow_key,
+        "vow_name": vow.name,
+        "spirit_cost": spirit_cost,
+    }
+    st.session_state.agent_reasoning = (
+        f"Forsaking **{vow.name}** costs **-{spirit_cost}** spirit.\nConfirm below."
+    )
 
 
 def execute_forsake_meta(vow_key, spirit_cost):
@@ -1420,6 +1370,24 @@ def main():
         narrative_font = TEXT_SIZE_MAP.get(text_size_label, "1rem")
 
         st.markdown("---")
+        st.markdown("#### Actions")
+        act_col1, act_col2 = st.columns(2)
+        with act_col1:
+            if st.button("⏪ Undo", use_container_width=True, help="Revert the last roll"):
+                _do_undo()
+                st.rerun()
+            if st.button("🔮 Oracle", use_container_width=True, help="Ask the Oracle (50/50)"):
+                _do_oracle()
+                st.rerun()
+        with act_col2:
+            if st.button("📍 Milestone", use_container_width=True, help="Mark vow progress"):
+                _do_milestone()
+                st.rerun()
+            if st.button("💔 Forsake", use_container_width=True, help="Abandon a vow"):
+                _do_forsake()
+                st.rerun()
+
+        st.markdown("---")
         st.markdown("#### Save Game")
 
         if st.button("💾 Save Game", use_container_width=True):
@@ -1456,10 +1424,6 @@ def main():
         if prompt := st.chat_input(
             f"[{st.session_state.hero.name}] What do you do?",
         ):
-            if prompt.lower() in ("quit", "exit"):
-                st.info("Session ended. Refresh to start a new game.")
-                st.stop()
-
             # Check meta-commands first
             if not handle_meta_command(prompt):
                 # Add player input to narrative log
