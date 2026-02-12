@@ -7,7 +7,7 @@
 [![OpenAI](https://img.shields.io/badge/OpenAI-GPT--4o--mini-412991?logo=openai&logoColor=white)](https://openai.com)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.30+-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io)
 
-**[Live Portfolio & Technical Docs](https://YOUR_GITHUB_USERNAME.github.io/ironsworn-ai-gm/)** · **[Try the Live App](https://YOUR_GITHUB_USERNAME-ironsworn-ai-gm.streamlit.app)**
+**[Live Portfolio & Technical Docs](https://eliza-halpern.github.io/ironsworn-ai-gm/)** · **[Try the Live App](https://eliza-halpern-ironsworn-ai-gm.streamlit.app)**
 
 ---
 
@@ -79,7 +79,7 @@ Unlike simple chatbot wrappers, this system separates **reasoning** from **execu
 
 ```bash
 # Clone the repo
-git clone https://github.com/YOUR_GITHUB_USERNAME/ironsworn-ai-gm.git
+git clone https://github.com/eliza-halpern/ironsworn-ai-gm.git
 cd ironsworn-ai-gm
 
 # Create a virtual environment
