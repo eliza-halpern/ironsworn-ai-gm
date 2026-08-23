@@ -1,7 +1,19 @@
 # Phase 1: The Rule IR
 
-**Goal.** A declarative format that can hold a complete RPG system, plus Ironsworn lifted into it
-and proven equivalent by the existing test suite.
+**Goal.** A declarative format that can hold a complete RPG system, plus Ironsworn authored into it
+from the rulebook.
+
+**IR stands for Intermediate Representation**, borrowed from compilers. A compiler does not
+translate source straight to machine code — it goes source → IR → target, because the middle form is
+where analysis, transformation and comparison are tractable. The same shape applies here:
+
+```
+rulebook (human-readable)  →  Rule IR  →  playable engine (executable)
+```
+
+The middle position is the whole point. A PDF cannot be diffed against a Python function, but two
+Rule IRs can be diffed against each other — which is precisely the experiment. The IR exists so that
+a human reading the book and a pipeline reading the book have the same thing to aim at.
 
 **Why this is the linchpin.** The differential test compares "what the pipeline extracted" against
 "what we hardcoded." Those two things have to be the same *kind* of thing. The pipeline emits data;

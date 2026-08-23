@@ -6,6 +6,10 @@
 LLM extract the *same* book into the *same* format. Diff the two. If the pipeline reproduces what a
 careful human encoding produced, it works — and then you point it at a book nobody has encoded.
 
+**Rule IR** — *Intermediate Representation*, the compiler term. Source → IR → target, where the
+middle form is the one built for analysis and comparison. Here: rulebook → Rule IR → playable
+engine. A PDF cannot be diffed against Python, but two Rule IRs can be diffed against each other.
+
 Both sides are instances of one schema, executed by one engine. That is what makes the comparison
 meaningful: it is not "old implementation vs new implementation", it is two encodings of the same
 rules in a form built to be compared.
