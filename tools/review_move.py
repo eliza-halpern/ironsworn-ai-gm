@@ -25,7 +25,8 @@ def render_effect(e, indent="      ") -> list:
     out = []
     op = e.op
     if isinstance(e, ChooseEffect):
-        out.append(f"{indent}choose (pick {e.count}): {e.prompt}")
+        guard = f"  [when {e.when}]" if e.when else ""
+        out.append(f"{indent}choose (pick {e.count}){guard}: {e.prompt}")
         for i, opt in enumerate(e.options):
             guard = f"  [when {opt.when}]" if opt.when else ""
             out.append(f"{indent}  {i}. {opt.label}{guard}")
@@ -33,13 +34,14 @@ def render_effect(e, indent="      ") -> list:
                 out.extend(render_effect(sub, indent + "      "))
         return out
     if isinstance(e, InvokeMoveEffect):
+        guard = f"  [when {e.when}]" if e.when else ""
         if e.player_choice:
             excl = f", not {'/'.join(e.exclude_resolution)}" if e.exclude_resolution else ""
             adds = f", +{e.adds}" if e.adds else ""
-            out.append(f"{indent}invoke_move: PLAYER CHOICE{excl}{adds}")
+            out.append(f"{indent}invoke_move: PLAYER CHOICE{excl}{adds}{guard}")
         else:
             adds = f", +{e.adds}" if e.adds else ""
-            out.append(f"{indent}invoke_move: {e.move}{adds} args={e.args or ''}")
+            out.append(f"{indent}invoke_move: {e.move}{adds} args={e.args or ''}{guard}")
         for label, group in (("on_hit", e.on_hit), ("on_miss", e.on_miss)):
             for sub in group:
                 out.append(f"{indent}  {label}:")

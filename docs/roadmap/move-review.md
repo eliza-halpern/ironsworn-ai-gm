@@ -3,7 +3,17 @@
 A slow, manual pass: for each move, read the **complete** SRD text beside the
 **complete** encoding, and decide. One move at a time.
 
-**Status: 9 of 35 reviewed. 4 serious defects, 4 lesser gaps, 3 moves clean.**
+**Status: all 35 reviewed. 10 clean, 25 with findings — including 3 moves that
+crash on invocation and 5 with major defects.**
+
+| Severity | Count | Meaning |
+|---|---:|---|
+| **Crash** | 3 | raises on any invocation; two are reachable from common play |
+| **Major** | 5 | a core mechanic is absent or unreachable |
+| **Bug** | 6 | the rule is encoded, and encoded wrongly |
+| **Gap** | 8 | a stated effect is missing |
+| Minor | 3 | small omissions |
+| Clean | 10 | |
 
 > This work is based on Ironsworn (found at www.ironswornrpg.com), created by
 > Shawn Tomkin, and licensed for our use under the Creative Commons Attribution
@@ -379,3 +389,490 @@ Moves 10–35 remain. Reviewing all of them before fixing anything, so the fix
 list is complete rather than patched against a moving target — and because
 Finding 9 shows that fixing one instance of a pattern without searching for the
 rest is how these survive.
+
+---
+
+# Moves 10–35
+
+## Move 10 — Sojourn  ❌
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Roll | "+heart. **If you share a bond, add +1**" | `+heart`, bonus absent | ⚠️ |
+| Strong / weak | choose two / choose one | `choose(2)` / `choose(1)` | ✓ |
+| **Extra pick** | **"If you share a bond, choose one more"** | absent | ❌ |
+| **Focus roll** | **"On a hit… focus on one of your chosen recover actions and roll +heart again… strong hit +2 more, weak hit +1 more, miss loses all benefits for that action"** | **absent entirely** | ❌ |
+| Mend / Hearten / Equip | clear a debility, +1 track | all three | ✓ |
+| Recuperate | "+2 health for yourself **and any companions**" | self only | ⚠️ |
+| Consort / Provision / Plan | +2 spirit / supply / momentum | all three | ✓ |
+| Take a quest | "Swear an Iron Vow and add +1" | `grant_option` | ✓ |
+| Miss | "Pay the Price" | `invoke pay_the_price` | ✓ |
+| Uniqueness | choose-two constraint | not enforced | ❌ |
+
+**Finding 11 — the focus roll is absent entirely.** A nested resolution: after
+choosing, roll +heart again on one chosen action for +2/+1 more, or lose that
+action's benefit on a miss. It *is* expressible (a `sojourn_focus` sub-move
+invoked from the outcome), so unlike Findings 7 and 8 this is an authoring
+omission, not a missing capability.
+
+**Finding 12** — "choose one more if bonded" needs `choose.count` to accept an
+expression rather than a literal.
+
+---
+
+## Move 11 — Draw the Circle  ⚠️
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Roll | "+heart. **+1 if you share a bond with this community**" | bonus absent | ⚠️ |
+| Setup | you hold initiative at the start | `initiative = True` | ✓ |
+| Strong hit | "+1 momentum… **up to three** boasts, +1 momentum each" | `momentum +1`, `choose(3)` | ✓ |
+| Weak hit | "one boast in exchange for +1 momentum" | `choose(1)` | ✓ |
+| Grant first strike | "Your foe has initiative" | `initiative = False` | ✓ |
+| Bare yourself | "**your foe's harm is +1**" | sets `bared`, **never read** | ⚠️ |
+| Hold no iron | "your harm is 1" | `weapon = unarmed` → derived harm 1 | ✓ |
+| Bloody yourself | "Endure Harm (1 harm)" | `invoke endure_harm value=1` | ✓ |
+| To the death | narrative | sets `to_the_death` | ✓ |
+| Miss | foe has initiative, Pay the Price | both | ✓ |
+| Uniqueness | — | same boast 3× = +3 momentum | ❌ |
+
+**Finding 13** — `bared` is written but nothing reads it; foe harm is not
+computed from the sheet, so the boast is mechanically inert.
+
+---
+
+## Move 12 — Forge a Bond  ❌
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Roll | +heart | +heart | ✓ |
+| **Reroll** | **"If you make this move after you successfully Fulfill Your Vow to their benefit, you may reroll any dice"** | **absent — no reroll op exists** | ❌ |
+| Strong hit | "mark a tick on your bond progress track" | `mark_progress bonds` — **rank-based** | ❌ |
+| Strong hit | choose: +1 spirit / +2 momentum | both | ✓ |
+| **Weak hit** | **"do it (or Swear an Iron Vow), and mark the bond. If you decline or fail, Pay the Price"** | **no mechanical effect** | ❌ |
+| Miss | "you are refused. Pay the Price" | `invoke pay_the_price` | ✓ |
+
+**Finding 14 — bonds mark a flat tick, not a rank-based one.** SRD:265: *"you
+always mark 1 tick… Bonds are not given a challenge rank."* `mark_progress`
+reads `rank.ticks_per_mark`, and the bonds track has no rank. Combined with
+Finding 7, the bonds track is never created either.
+
+**Finding 15** — no reroll capability exists in the IR.
+**Finding 16** — the weak hit is an empty list.
+
+---
+
+## Move 13 — Test Your Bond  ❌
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Strong hit | choose: +1 spirit / +2 momentum | both | ✓ |
+| **Weak hit** | "prove your loyalty… **If you decline or fail, clear the bond and Pay the Price**" | no effect | ❌ |
+| **Miss** | "**clear the bond** and Pay the Price" | Pay the Price only | ❌ |
+
+**Finding 17 — "clear the bond" cannot be expressed.** `mark_progress` runs
+`range(max(0, times))`, so a negative count is a silent no-op. There is **no way
+to reduce a progress track by ticks** — the same missing capability as Finding 8.
+
+---
+
+## Move 14 — Aid Your Ally  ❌ *(self-inflicted regression)*
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Roll | Secure an Advantage's five stats | all five | ✓ |
+| Strong hit | "you **and your ally** have initiative" | `initiative = True` | ✓ |
+| — option 0 | "your ally takes +2 momentum" | narrative (ally unmodelled) | ✓ |
+| — option 1 | "**your ally** makes an immediate move with a +1 add" | `invoke PLAYER CHOICE +1` → **benefits the actor** | ❌ |
+| Weak / miss | both lose initiative | `initiative = False` | ✓ |
+
+**Finding 18 — introduced by my own fix earlier in this session.** Correcting the
+deferred-invocation bug, I added an immediate invoke to option 1 — but the book
+gives that move to the **ally**. Option 0 correctly no-ops because allies are
+unmodelled (O-006); option 1 now hands the acting character a free +1 move. The
+two options contradict each other, and I made them so.
+
+---
+
+## Move 15 — Write Your Epilogue  ✓ *(with a caveat)*
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Type | progress move vs bonds, momentum ignored | `progress_roll`, `+bonds` | ✓ |
+| Strong / weak / miss | all purely narrative | no effects | ✓ |
+
+Correct as written — but given Findings 7 and 14 the bonds track is never
+created and never correctly marked, so this always rolls a progress score of
+**0**. The move is right; its input is broken.
+
+---
+
+## Move 16 — Enter the Fray  ❌ **major**
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| **Setup** | **"first set the rank of each of your foes"** + rank table | **no track created** | ❌ |
+| Rank table | 3/2/1 progress per harm; inflicts 1–5 harm | in sheet `ranks` | ✓ |
+| Rolls | heart (face off) / shadow (unaware) / wits (ambushed) | all three | ✓ |
+| Strong hit | "+2 momentum. You have initiative" | both | ✓ |
+| Weak hit | choose: +2 momentum / take initiative | `choose(1)` of 2 | ✓ |
+| Miss | "Pay the Price. Your foe has initiative" | both | ✓ |
+
+Everything correct **except** it never creates the foe track, so every
+subsequent Strike marks progress on nothing.
+
+---
+
+## Move 17 — Strike  ✓
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Precondition | "When you have initiative" | `requires initiative` | ✓ |
+| Rolls | +iron close / +edge ranged | both | ✓ |
+| Strong hit | "inflict +1 harm. You retain initiative" | `times = harm + 1`, `initiative = True` | ✓ |
+| Weak hit | "inflict your harm and lose initiative" | `times = harm`, `initiative = False` | ✓ |
+| Miss | "Pay the Price. Your foe has initiative" | both | ✓ |
+
+**Clean.**
+
+---
+
+## Move 18 — Clash  ✓
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Precondition | "When your foe has initiative" | `requires not initiative` | ✓ |
+| Rolls | +iron close / +edge volley | both | ✓ |
+| Strong hit | "inflict your harm and choose one. You have the initiative" | harm, `initiative = True`, `choose(1)` | ✓ |
+| — bolster | "+1 momentum" | `momentum +1` | ✓ |
+| — opening | "Inflict +1 harm" | `mark_progress times=1` | ✓ |
+| Weak hit | "inflict your harm, but then Pay the Price. Your foe has initiative" | all three | ✓ |
+| Miss | "outmatched… Pay the Price. Your foe has initiative" | both | ✓ |
+
+**Clean.**
+
+---
+
+## Move 19 — Turn the Tide  ⚠️
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| **"Once per fight"** | stated | **not enforced** | ❌ |
+| Steal initiative | "steal initiative from your foe" | `initiative = True` | ✓ |
+| Make a move | "to make a move (not a progress move)… add +1" | `invoke PLAYER CHOICE, not progress_roll, +1` | ✓ |
+| On a hit | "take +1 momentum on a hit" | `on_hit: momentum +1` | ✓ |
+| On a miss | "If you fail to score a hit on that move… Pay the Price" | `on_miss: invoke pay_the_price` | ✓ |
+
+**Finding 19** — the old engine tracked `turn_the_tide_available` on the progress
+track; the IR dropped it and nothing replaced it, so it can be used every round.
+
+---
+
+## Move 20 — End the Fight  ⚠️
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| **Trigger** | "**When you make a move to take decisive action, and score a strong hit**" | only `has_combat_track` | ⚠️ |
+| Type | progress move, momentum ignored | `progress_roll` | ✓ |
+| Strong hit | "this foe is no longer in the fight" | `clear_progress` | ✓ |
+| Weak hit | "as above, but choose one" — 6 costs | `clear_progress` + `choose(1)` of 6 | ✓ |
+| Miss | "you have lost this fight. Pay the Price" | `invoke pay_the_price`, track kept | ✓ |
+
+**Finding 20** — the prior-strong-hit trigger is unmodelled (audit C10). The
+strong hit also sets `initiative = False`, which the book does not state.
+
+---
+
+## Move 21 — Battle  ✓
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Rolls | five approaches | all five | ✓ |
+| Strong hit | "achieve your objective unconditionally. Take +2 momentum" | `momentum +2` | ✓ |
+| Weak hit | "achieve your objective, but not without cost. Pay the Price" | `invoke pay_the_price` | ✓ |
+| Miss | "defeated and the objective is lost. Pay the Price" | `invoke pay_the_price` | ✓ |
+
+**Clean.**
+
+---
+
+## Move 22 — Endure Harm  ⚠️
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Damage | "suffer -health equal to your foe's rank" | `setup: health -value` | ✓ |
+| **Overflow** | **"If your health is 0, suffer -momentum equal to any remaining -health"** | **absent** | ❌ |
+| Roll | "+health or +iron, **whichever is higher**" | `method: highest` | ✓ |
+| Strong hit | Shake it off (if health > 0) / Embrace the pain | both, guard present | ✓ |
+| Weak hit | "you press on" | no effect | ✓ |
+| Miss | "-1 momentum. If at 0 health, mark wounded **or maimed**, or roll the table" | `momentum -1` + guarded `choose` | ⚠️ |
+
+**Finding 21 — damage past zero does not convert to momentum.** `health` has no
+`on_underflow_move`, and wiring one would still be wrong: the hook passes
+`{"amount": abs(delta)}`, the *requested* delta rather than the **unabsorbed
+remainder**. Three harm at one health should cost two momentum; the hook reports
+three. Identical gap for spirit in Endure Stress.
+
+**Finding 22** — the miss offers only "wounded"; the book offers "wounded or maimed".
+
+> A note on method: my review tool initially did not render `when` guards on
+> `choose` effects, and I nearly recorded a false finding here. Fixed mid-review.
+> The instrument needed checking as much as the data did.
+
+---
+
+## Move 23 — Face Death  ❌
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Roll | +heart | +heart | ✓ |
+| Strong hit | "death rejects you" — narrative | no effect | ✓ |
+| Weak hit | choose: die nobly / bargain | `choose(1)` of 2 | ✓ |
+| — bargain | "Swear an Iron Vow… **If you fail to score a hit… or refuse the quest, you are dead.** Otherwise you return… cursed" | `add_condition cursed` **then** `invoke swear_an_iron_vow` | ❌ |
+| Miss | "you are dead" | `dead = True` | ✓ |
+
+**Finding 23 — the order is backwards and the failure case is dropped.** `cursed`
+is applied *before* the vow resolves, and "if you fail the vow, you are dead" is
+unencoded. A player who bargains and then misses survives, cursed, instead of
+dying.
+
+---
+
+## Move 24 — Companion Endure Harm  ⚠️
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Damage | "-health equal to harm inflicted" | `setup: health -value` scope companion | ✓ |
+| **Overflow** | "exchange leftover -health for -momentum" | absent | ❌ |
+| Roll | "+heart or +your companion's health, **whichever is higher**" | `+heart, +asset`, `highest` | ✓ |
+| Strong hit | "your companion rallies. Give them +1 health" | `health +1` companion | ✓ |
+| Weak hit | "**they cannot assist you until they gain +1 health**" | absent | ⚠️ |
+| Miss | "-1 momentum" | `momentum -1` | ✓ |
+| Miss | "**gravely wounded and out of action… they die in an hour or two**" | absent | ⚠️ |
+| Miss with a 1 | "**if you roll a miss with a 1 on your action die and their health is 0, they are now dead. Take 1 experience per marked ability and remove the asset**" | absent | ❌ |
+
+**Finding 24 — a rule keyed on the raw action die is inexpressible.** Outcome
+rules see `tier`, `score` and `dice`, but on an action roll the action die is
+folded into the score and never exposed separately.
+
+---
+
+## Move 25 — Endure Stress  ⚠️
+
+Structurally identical to Endure Harm and correct throughout, with the **same
+spirit→momentum overflow gap** (Finding 21). Guards render correctly, confirming
+the `spirit == 0` condition is present on the miss branch.
+
+---
+
+## Move 26 — Face Desolation  ❌
+
+Carries the **same defect as Face Death** (Finding 23): `tormented` applied before
+the vow resolves, and "if you fail the vow, you are lost" unencoded. A failed
+bargain leaves the character alive and tormented instead of lost.
+
+---
+
+## Move 27 — Out of Supply  ❌ **crashes**
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Trigger | "when your supply is exhausted (reduced to 0)" | **nothing invokes it** | ❌ |
+| Mark | "mark unprepared" | `add_condition unprepared` | ✓ |
+| Overflow | "exchange each additional -supply for -health, -spirit or -momentum" | guarded on **`unprepared_overflow`** | ❌ |
+| Restriction | "you cannot increase your supply track while unprepared" | absent | ⚠️ |
+
+**Finding 25 — a guard references a variable that does not exist.**
+`unprepared_overflow` is defined nowhere; `_guard_passes` raises
+`ExpressionError` on any invocation. Verified by running the move.
+
+**Finding 26 — and nothing ever invokes it.** `supply` has no
+`on_underflow_move`. The `unprepared` condition is granted automatically via
+`on_resource_zero`, which masks the symptom — the move is dead code that would
+crash if reached.
+
+---
+
+## Move 28 — Face a Setback  ⚠️
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Trigger | momentum at −6 and losing more | invoked via `on_underflow_move` | ✓ |
+| Exchange | "for health, spirit, or supply" | three options, `amount` threaded | ✓ |
+| **Undermine progress** | "for each additional -momentum, clear 1 unit of progress per rank" | `mark_progress times = 0 - amount` → **silent no-op** | ❌ |
+
+Runs cleanly, but the fourth option does nothing: `range(max(0, negative))` is
+empty. Finding 17 again.
+
+---
+
+## Move 29 — Swear an Iron Vow  ❌ **major**
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| **Setup** | "write your vow and **give the quest a rank**" | **no track created** | ❌ |
+| Roll | "+heart. **+1 if bonded**" | `+heart`, bonus absent | ⚠️ |
+| Strong hit | "+2 momentum" | `momentum +2` | ✓ |
+| Weak hit | "+1 momentum" | `momentum +1` | ✓ |
+| Miss | choose: press on (−2 momentum) / give up (Forsake) | both | ✓ |
+
+Third confirmation of Finding 7 — the vow track is never created, so
+`fulfill_your_vow` can never fire.
+
+---
+
+## Move 30 — Reach a Milestone  ✓
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Effect | "mark progress" at the quest's rank (3/2/1/2t/1t) | `mark_progress vow times=1` at rank rate | ✓ |
+
+**Clean.**
+
+---
+
+## Move 31 — Fulfill Your Vow  ❌ **major**
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Type | progress move, momentum ignored | `progress_roll` | ✓ |
+| Strong hit | "quest complete. **Mark experience** (1/2/3/4/5 by rank)" | `clear_progress` only — **no XP** | ❌ |
+| Weak hit | "**mark experience** (0/1/2/3/4 by rank)" | no XP | ❌ |
+| Weak hit | "You may Swear an Iron Vow to set things right. If you do, add +1" | `grant_option` — correct, it is conditional | ✓ |
+| Miss | "You recommit: clear all but one filled progress, raise the rank" | **empty** | ❌ |
+| Miss | "You give up: Forsake Your Vow" | `invoke forsake_your_vow` | ✓ |
+
+**Finding 27 — XP is never awarded anywhere in the system.** No effect op writes
+it, `xp_earned` and `xp_spent` are absent from `eval_context`, and Fulfill Your
+Vow is Ironsworn's **only** XP source. Character advancement is entirely
+non-functional.
+
+---
+
+## Move 32 — Forsake Your Vow  ❌ **crashes**
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Clear | "clear the vow" | `clear_progress vow` | ✓ |
+| Stress | "Endure Stress, -spirit equal to the rank of your quest" | `invoke endure_stress value='rank_value'` | ❌ |
+
+**`rank_value` is defined nowhere.** Raises `ExpressionError`. Reachable from
+three common paths: Swear an Iron Vow's miss, Fulfill Your Vow's miss, and the
+Endure Stress miss table. A player who misses a vow roll and chooses "give up"
+crashes the engine.
+
+---
+
+## Move 33 — Advance  ❌ **crashes**
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Spend | "3 experience for a new asset, 2 to upgrade" | `choose(1)`, guards on **`xp_available`** | ❌ |
+
+`xp_available` does not exist. Moot regardless, since no XP is ever earned
+(Finding 27).
+
+---
+
+## Move 34 — Pay the Price  ✓
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Option 1 | "Make the most obvious negative outcome happen" | narrative, no effect | ✓ |
+| Option 2 | "Envision two outcomes… Ask the Oracle" | `invoke ask_the_oracle` | ✓ |
+| Option 3 | "Roll on the following table" | `roll_table pay_the_price` | ✓ |
+
+**Clean.**
+
+---
+
+## Move 35 — Ask the Oracle  ✓
+
+| Element | SRD | Encoded | |
+|---|---|---|---|
+| Draw a conclusion | decide yourself | narrative, no effect | ✓ |
+| Yes/no | five likelihood tables at 11/26/51/76/91 | all five | ✓ |
+| Pick two | "rate one as likely and roll" | covered by the likely table | ✓ |
+| Spark an idea | brainstorm / random prompt | not encoded — purely narrative | ✓ |
+
+**Clean.**
+
+---
+
+# Complete findings
+
+| Severity | Count |
+|---|---:|
+| **Crash on invocation** | 3 |
+| **Major** — a core mechanic absent or unreachable | 5 |
+| **Bug** — encoded, and encoded wrongly | 6 |
+| **Gap** — a stated effect missing | 8 |
+| Minor | 3 |
+| Clean | 10 |
+
+## The three crashers
+
+| Move | Cause | Reachable from |
+|---|---|---|
+| `out_of_supply` | guard on undefined `unprepared_overflow` | nothing invokes it (also dead) |
+| `forsake_your_vow` | `rank_value` undefined | Swear an Iron Vow miss, Fulfill Your Vow miss, Endure Stress miss table |
+| `advance` | guards on undefined `xp_available` | player choice |
+
+All three share one cause: **an expression referencing a name that exists
+nowhere**. Nothing validates that a `when` guard or an `args` expression only
+uses names the sheet can supply. A load-time check over every expression in an
+IR would have caught all three, and will catch the same class in extracted IRs.
+
+## Missing IR capabilities
+
+These are not authoring errors; the format cannot express them.
+
+| Capability | Needed by |
+|---|---|
+| `create_track` | Enter the Fray, Undertake a Journey, Swear an Iron Vow |
+| reduce a track by ticks | Test Your Bond, Face a Setback, Reach Your Destination, Fulfill Your Vow |
+| mutate a track's rank | Reach Your Destination, Fulfill Your Vow |
+| award XP | Fulfill Your Vow (Ironsworn's only source) |
+| flat vs rank-based marking | Forge a Bond (bonds mark 1 tick, no rank) |
+| reroll dice | Forge a Bond |
+| expose the raw action die | Companion Endure Harm |
+| overflow remainder to another resource | Endure Harm, Endure Stress, Companion Endure Harm |
+| enforce choice uniqueness | Make Camp, Sojourn, Draw the Circle |
+| once-per-scene limits | Turn the Tide |
+| `choose.count` as an expression | Sojourn |
+
+## Recurring patterns
+
+**The empty effects list is the single most common defect.** Nine outcomes are
+encoded as `[]` where the book states a mechanical effect. An empty list is
+well-formed, validates, and passes every test that does not specifically assert
+the missing behaviour — so it is invisible to all three automated checks. When
+the format could not express something, I wrote nothing and moved on.
+
+**Conditional bonuses are systematically dropped.** Five moves carry a "+1 if you
+share a bond" style clause; none is encoded. The trigger schema has no place for
+a conditional add.
+
+**Companions are modelled but ignored.** `AdjustEffect.scope="companion"` exists
+and Sena Vell's Kestrel has a health track, yet Make Camp and Sojourn heal only
+the character.
+
+## What this changes
+
+**Phase 3 scoring was meaningless as planned.** With 25 of 35 moves carrying
+findings, a correct extraction would have been penalised for disagreeing with a
+wrong golden, and a wrong one might have been rewarded for sharing a mistake.
+
+**The test suite was measuring the wrong thing.** 639 tests passed against three
+crashing moves and an entirely non-functional advancement system. The tests
+encode the author's reading, and in Finding 7's case actively concealed the
+defect by constructing state the engine cannot produce.
+
+**The instrument needed auditing too.** My review tool did not render `when`
+guards on `choose` effects, and I nearly filed a false finding because of it.
+
+**The format is still holding.** Of 25 findings, 11 are missing capabilities and
+1 is an interpreter defect; the remaining 13 are authoring errors in data.
+Nothing here suggests the IR's shape is wrong — it suggests that authoring 35
+moves by hand, against a book, is exactly as error-prone as expecting a model to
+do it, which is the premise the whole project rests on.
