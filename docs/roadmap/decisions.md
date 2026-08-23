@@ -243,17 +243,52 @@ SRD:1360 combines multiple foes into one track with rank increased by one (small
 needs the IR to express "derive a track from N entities," which no other rule requires. Deferred
 until the second system shows whether that generalises.
 
-### O-004 · How much of `app.py` survives? · `open`
+### D-021 · The UI renders from the schema, like the rules · `settled`
 
-1,440 lines mixing UI, session lifecycle, save/load, and meta-commands. Save/load becomes redundant
-once state moves into `GraphState`
-([persistence track](05-parallel-track-persistence.md#1-move-game-state-into-graphstate)), and the
-meta-commands (`_do_undo`, `_do_oracle`, `_do_milestone`, `_do_forsake`) are game actions living in
-the UI layer — they should be moves in the IR.
+- **Problem** — the engine is system-agnostic but its face is not. `app.py:1020` hardcodes
+  `st.columns(5)` and a literal five-stat list; `r1.metric("❤️ Health", f"{hp}/5")` hardcodes the
+  maximum. A four-stat PbtA game breaks the layout, and any system with different track bounds
+  displays the wrong numbers. Roughly 40 Ironsworn literals are baked into the view layer.
+- **Decision** — the sheet panel, the move affordances, and the choice prompts all generate from
+  `SheetSchema` and the IR, exactly as the mechanics now do.
+- **Why** — this is not an addition to the universality goal, it is part of it. Without it the
+  claim stops at the engine boundary: a system-agnostic core wearing an Ironsworn-shaped face. Two
+  pieces are already forced rather than optional — `ChooseEffect` produces option lists the UI
+  cannot know in advance, and the schema-driven resource bounds have no fixed maximum to print.
+- **Supersedes O-004.** The earlier lean was to freeze `app.py` against the interfaces and rewrite
+  later. That is now the wrong call: every turn spent maintaining hardcoded panels against a
+  schema that is still moving is wasted, and much of `app.py` (save/load, meta-commands) is slated
+  for deletion regardless.
 
-Open question is sequencing: refactor the UI alongside the engine, or freeze it against the
-interfaces and rewrite once the IR is stable. Freezing risks it rotting; refactoring in parallel
-risks churn. Leaning toward freezing until Phase 1 step 5.
+**Three levels, with different verdicts:**
+
+| Level | What | Verdict |
+|---|---|---|
+| 1 | Sheet panel generated from `SheetSchema` — stats, resources with real bounds, conditions, tracks | Required |
+| 2 | Move affordances and `choose` prompts generated from the IR | Required, already forced |
+| 3 | Theming: palette, type, tone, panel naming | Authored per system, never extracted |
+
+**Level 3 is where the caution goes.** Theming is a design problem, not a schema problem, and a
+generic theming system tends toward a lowest-common-denominator look that is worse than an
+opinionated one. The current "Psyche / World" framing is good *because* it is opinionated. So the
+layout engine is generic, the presentation vocabulary (how a track renders, how a condition badge
+looks) is one shared design system, and a system may ship optional tokens — palette, display names,
+panel labels — to tint it. Hand-authored or user-chosen, with a strong default.
+
+Explicitly **not** extracted from the rulebook. "What this game should feel like" is already on the
+list of things that will not survive extraction
+([Phase 4 §4.3](06-phase-4-unknown-systems.md#43-what-will-not-survive-extraction)), and reading a
+book's own palette and typography is a different and much harder problem than reading its rules,
+for far less return.
+
+**Timing — build it alongside the second hand-authored system.** Levels 1 and 2 depend on the moves
+landing, so they cannot start before then. Pairing them with the second system
+([Phase 4 §4.1](06-phase-4-unknown-systems.md#41-do-the-second-system-early), already recommended
+for the end of Phase 1) means one exercise tests engine *and* UI genericity together, and any
+Ironsworn assumption still hiding in either shows up immediately. Building the dynamic UI without a
+second system to point it at would be guessing at which assumptions matter.
+
+Note it does not gate Phase 2: the equivalence harness is headless.
 
 ---
 

@@ -38,6 +38,18 @@ be a pluggable strategy rather than a fixed shape.
 Whichever is chosen, the exit test is the same: play it end to end with **zero Python changes**.
 Every failure is a place the format assumed Ironsworn.
 
+### Build the schema-driven UI in the same pass
+
+The interface has the same problem the mechanics had, and the same fix. `app.py` currently hardcodes
+five stat columns, five-point track maxima, and around forty Ironsworn literals, so a four-stat game
+breaks the layout before any rule is consulted. Per [D-021](decisions.md), the sheet panel, move
+affordances and choice prompts all generate from `SheetSchema` and the IR.
+
+Pairing that work with the second system is the point: one exercise tests engine and UI genericity
+together, and a second ruleset is the only thing that reveals which Ironsworn assumptions are still
+hiding in either. Theming stays authored per system rather than extracted — see D-021 for why that
+line is drawn there.
+
 ---
 
 ## 4.2 The real target
