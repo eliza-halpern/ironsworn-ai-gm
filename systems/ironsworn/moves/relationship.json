@@ -724,6 +724,11 @@
           1240,
           1274
         ]
+      },
+      "reroll": {
+        "when": "has(vow_service_items, target_name)",
+        "scope": "any",
+        "text": "You fulfilled a vow to their benefit — reroll any dice?"
       }
     },
     {

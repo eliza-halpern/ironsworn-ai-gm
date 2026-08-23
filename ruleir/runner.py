@@ -213,6 +213,25 @@ class MoveRunner:
         roll_ctx["action_die"] = (result.resolution.rolls[0].total
                                   if result.resolution.rolls else 0)
 
+        # A reroll is offered before burn: both change the result after the
+        # fact, and the book lets the player see the roll first.
+        if move.reroll is not None and self.chooser is not None:
+            scope = {"target_name": "", **self.sheet.eval_context(), **ctx}
+            available = (not move.reroll.when
+                         or self.engine.expr.eval_bool(move.reroll.when, scope))
+            if available:
+                prompt = PendingChoice(
+                    prompt=move.reroll.text or "Reroll?",
+                    options=["Reroll", "Keep the result"], source=move.id)
+                if (self.chooser(prompt) or [1])[0] == 0:
+                    before = result.resolution.tier
+                    result.resolution = self.engine.reroll(
+                        profile, result.resolution, roll_ctx, move.reroll.scope)
+                    result.tier = result.resolution.tier
+                    result.logs.append(EffectLog(
+                        op="reroll", target=move.id,
+                        message=f"Rerolled: {before} -> {result.tier}"))
+
         # Momentum burn is offered, never applied silently (SRD:201).
         if profile.allow_momentum_burn and self.on_burn is not None:
             option = self.engine.burn_option(

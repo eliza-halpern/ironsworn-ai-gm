@@ -195,6 +195,32 @@ class ResolutionEngine:
         return BurnOption(available=True, would_become=new_tier, momentum=momentum,
                           reset_to=reset_to, cancels=cancels)
 
+    def reroll(self, profile: ResolutionProfile, resolution: Resolution,
+               context: Dict[str, Any], scope: str = "any") -> Resolution:
+        """
+        Roll again and reclassify, keeping the parts the scope excludes.
+
+        The new result stands whether or not it is better — the book offers a
+        reroll, not a best-of-two.
+        """
+        ctx = dict(context)
+        fresh = self.resolve(profile, ctx)
+        if scope == "action":
+            return self._rebuild(profile, ctx, fresh.score, resolution.challenge,
+                                 fresh.rolls + resolution.rolls[1:])
+        if scope == "challenge":
+            return self._rebuild(profile, ctx, resolution.score, fresh.challenge,
+                                 resolution.rolls[:1] + fresh.rolls)
+        return fresh
+
+    def _rebuild(self, profile, ctx, score, challenge, rolls) -> Resolution:
+        tier = self._classify(profile, score, challenge, ctx)
+        modifiers, cues, tier = self._apply_modifiers(profile, tier, score, challenge, ctx)
+        return Resolution(tier=tier, score=score, challenge=list(challenge),
+                          dice=ctx.get("dice", []), rolls=rolls,
+                          modifiers=modifiers, cues=cues,
+                          formula=self._formula(profile, score, challenge, ctx, False))
+
     # ── exact probability ───────────────────────────────────────────
 
     def odds(self, profile: ResolutionProfile, context: Dict[str, Any]) -> Dict[str, float]:

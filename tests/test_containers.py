@@ -203,11 +203,17 @@ class TestContainersInShippedSystems(unittest.TestCase):
         from ruleir.loader import load_system
         self.assertEqual(load_system("blades").sheet.containers, [])
 
-    def test_ironsworn_declares_an_unlimited_bond_roster(self):
+    def test_ironsworn_declares_unlimited_rosters(self):
+        """
+        Two rosters, both unlimited: who you are bonded with (SRD:513), and
+        whose vows you have fulfilled — the latter because Forge a Bond's
+        reroll depends on it (SRD:1242).
+        """
         from ruleir.loader import load_system
-        containers = load_system("ironsworn").sheet.containers
-        self.assertEqual([c.id for c in containers], ["bond_list"])
-        self.assertTrue(containers[0].unlimited)
+        containers = {c.id: c for c in load_system("ironsworn").sheet.containers}
+        self.assertEqual(set(containers), {"bond_list", "vow_service"})
+        for c in containers.values():
+            self.assertTrue(c.unlimited)
 
     def test_characters_start_with_background_bonds(self):
         """SRD:513 — "up to three background bonds"."""

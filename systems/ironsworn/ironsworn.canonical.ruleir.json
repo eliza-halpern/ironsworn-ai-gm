@@ -184,6 +184,11 @@
         "id": "bond_list",
         "name": "Bonds",
         "unlimited": true
+      },
+      {
+        "id": "vow_service",
+        "name": "Vows fulfilled in service to",
+        "unlimited": true
       }
     ]
   },

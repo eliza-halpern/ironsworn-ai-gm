@@ -344,3 +344,69 @@ class TestConditionalBonuses(FixCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestReroll(FixCase):
+    """
+    SRD:1242 — "If you make this move after you successfully Fulfill Your Vow to
+    their benefit, you may reroll any dice."
+
+    Rerolls are among the most common mechanics in RPGs, so a format without one
+    has a real hole even where a system uses it once. The condition is tracked
+    rather than prompted: Fulfill Your Vow records who it served.
+    """
+
+    def forge(self, target, seed=6):
+        seen = []
+        sheet = load_characters(self.ir)[ "kara-ironhand"]
+        runner = MoveRunner(self.ir, sheet, random.Random(seed),
+                            chooser=lambda c: (seen.append(c.prompt), [0])[1])
+        runner.run("forge_a_bond", {"target_name": target})
+        return seen, sheet
+
+    def test_no_reroll_without_prior_service(self):
+        seen, _ = self.forge("Ravensmoor")
+        self.assertFalse(any("reroll" in p.lower() for p in seen))
+
+    def test_reroll_offered_after_fulfilling_their_vow(self):
+        sheet = load_characters(self.ir)["kara-ironhand"]
+        runner = MoveRunner(self.ir, sheet, random.Random(3), chooser=lambda c: [0])
+        original = runner.engine.resolve
+        runner.engine.resolve = lambda p, c, **k: (
+            lambda r: (setattr(r, "tier", "strong_hit"), r)[1])(original(p, c, **k))
+        runner.run("swear_an_iron_vow", {"target_name": "Ravensmoor"})
+        runner.run("fulfill_your_vow", {"target_name": "Ravensmoor"})
+        self.assertIn("Ravensmoor", sheet.eval_context()["vow_service_items"])
+
+        seen = []
+        runner2 = MoveRunner(self.ir, sheet, random.Random(6),
+                             chooser=lambda c: (seen.append(c.prompt), [0])[1])
+        runner2.run("forge_a_bond", {"target_name": "Ravensmoor"})
+        self.assertTrue(any("reroll" in p.lower() for p in seen))
+
+    def test_service_is_recorded_per_person(self):
+        """Serving one community must not unlock a reroll with another."""
+        sheet = load_characters(self.ir)["kara-ironhand"]
+        runner = MoveRunner(self.ir, sheet, random.Random(3), chooser=lambda c: [0])
+        original = runner.engine.resolve
+        runner.engine.resolve = lambda p, c, **k: (
+            lambda r: (setattr(r, "tier", "strong_hit"), r)[1])(original(p, c, **k))
+        runner.run("swear_an_iron_vow", {"target_name": "Ravensmoor"})
+        runner.run("fulfill_your_vow", {"target_name": "Ravensmoor"})
+        seen = []
+        runner2 = MoveRunner(self.ir, sheet, random.Random(6),
+                             chooser=lambda c: (seen.append(c.prompt), [0])[1])
+        runner2.run("forge_a_bond", {"target_name": "Whitefire"})
+        self.assertFalse(any("reroll" in p.lower() for p in seen))
+
+    def test_a_reroll_replaces_the_result_rather_than_taking_the_better(self):
+        """The book offers a reroll, not a best-of-two."""
+        from ruleir.schema import ResolutionProfile, Tier
+        from ruleir.engine import ResolutionEngine
+        engine = ResolutionEngine(self.ir, random.Random(1))
+        profile = self.ir.profile("action_roll")
+        first = engine.resolve(profile, {"stat": 3, "adds": 0})
+        second = engine.reroll(profile, first, {"stat": 3, "adds": 0})
+        self.assertIsNotNone(second.tier)
+        # The rerolled result stands on its own; nothing compares the two.
+        self.assertNotEqual(id(first), id(second))

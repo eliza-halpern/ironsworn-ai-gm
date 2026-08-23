@@ -32,7 +32,7 @@ __all__ = [
     "AddItemEffect", "RemoveItemEffect",
     "ContainerDef", "RollTableEffect", "InvokeMoveEffect",
     "ChooseEffect", "ChooseOption", "GrantOptionEffect", "Outcome", "OutcomeRule",
-    "Trigger", "TriggerBonus",
+    "Trigger", "TriggerBonus", "RerollOption",
     "RollOption", "Move", "TableRow", "Table", "RuleIR",
 ]
 
@@ -551,6 +551,25 @@ class OutcomeRule(_Base):
     id: Optional[str] = None              # for diffing and provenance
 
 
+class RerollOption(_Base):
+    """
+    An offer to reroll after seeing the result.
+
+    Structurally a sibling of momentum burn: the roll resolves, then the player
+    may spend or invoke something to change it. Rerolls are among the most
+    common mechanics across RPGs — advantage, Fate points, luck abilities — so a
+    format without one has a real hole, even where a given system uses it once.
+
+    `scope` names which dice may be rerolled: the whole pool, the action die
+    only, or the challenge dice only.
+    """
+
+    when: Optional[str] = None            # None = always offered
+    scope: Literal["any", "action", "challenge"] = "any"
+    text: str = ""
+    limit: int = 1                        # rerolls per roll
+
+
 class Move(_Base):
     id: str
     name: str
@@ -569,6 +588,8 @@ class Move(_Base):
     # SRD:1387); without this, tracking initiative would be decorative.
     requires: Optional[str] = None
     requires_text: Optional[str] = None   # what to tell the player when it fails
+    # An offer to reroll after seeing the result (SRD:1242 for Forge a Bond).
+    reroll: Optional[RerollOption] = None
     outcomes: Dict[str, Outcome] = Field(default_factory=dict)
     # Effects applied before the roll, e.g. Enter the Fray creating a foe track.
     setup: List[Effect] = Field(default_factory=list)
