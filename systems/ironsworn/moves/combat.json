@@ -345,7 +345,8 @@
           1427
         ]
       },
-      "once_per": "fight"
+      "once_per": "combat",
+      "once_per_label": "fight"
     },
     {
       "id": "end_the_fight",

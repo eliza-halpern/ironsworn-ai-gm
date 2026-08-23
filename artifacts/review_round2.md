@@ -27,3 +27,7 @@ Mechanical cross-checks run at this point:
 | 13 | forge_a_bond | FIXED | records the named bond, flat tick, weak hit encoded. Reroll still unimplemented (only instance in the system) |
 | 14 | test_your_bond | FIXED | clear the bond removes the named entry and the tick, on both branches |
 | 15 | aid_your_ally | FIXED | regression reverted; both options narrative, initiative still applies |
+| 16 | enter_the_fray | FIXED | creates the named foe track; packs (O-003) and shared party tracks (O-006) remain open |
+| 17 | strike | OK | harm model confirmed against SRD:1375 |
+| 18 | clash | OK | |
+| 19 | turn_the_tide | **NEW BUG, FIXED** | once_per was declared as "fight" but the track type is "combat", so nothing ever reset it — the limit was silently once per character. Scope now names the track type |

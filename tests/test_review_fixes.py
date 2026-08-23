@@ -202,12 +202,24 @@ class TestChoiceUniqueness(FixCase):
 class TestOncePerFight(FixCase):
     """SRD:1416 — "Once per fight"."""
 
-    def test_turn_the_tide_is_limited(self):
+    def test_turn_the_tide_is_limited_within_a_fight(self):
         sheet, runner = self.play()
-        sheet.add_track("combat", "Wolf", "dangerous")
+        runner.run("enter_the_fray", {"target_name": "Wolf"})
         runner.run("turn_the_tide")
         with self.assertRaises(MoveNotAvailable):
             runner.run("turn_the_tide")
+
+    def test_the_limit_resets_when_a_new_fight_starts(self):
+        """
+        Otherwise "once per fight" is once per character. Resetting on fight
+        *start* rather than end is deliberate: a fight the player walks away
+        from never ends cleanly.
+        """
+        sheet, runner = self.play()
+        runner.run("enter_the_fray", {"target_name": "Bandit"})
+        runner.run("turn_the_tide")
+        runner.run("enter_the_fray", {"target_name": "Wolf"})
+        runner.run("turn_the_tide")          # must not raise
 
 
 class TestProgressReduction(FixCase):

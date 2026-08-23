@@ -270,6 +270,8 @@ class EffectInterpreter:
         removed = sheet.remove_track(e.track_type, e.track)
         if removed is None:
             return []
+        if not sheet.tracks_of(e.track_type):
+            sheet.clear_scope(e.track_type)
         return [EffectLog(op="clear_progress", target=removed.name,
                           message=f"{removed.name}: track cleared")]
 
@@ -319,6 +321,10 @@ class EffectInterpreter:
         track = sheet.add_track(e.track_type, name, rank)
         if e.boxes:
             track.boxes = e.boxes
+        # A new fight resets once-per-fight limits. Resetting on *start* rather
+        # than on end is deliberate: a fight the player walks away from never
+        # ends cleanly, and Turn the Tide should still return.
+        sheet.clear_scope(e.track_type)
         return [EffectLog(op="create_track", target=name, value=rank,
                           message=f"{e.track_type} started: {name} ({rank})",
                           detail={"track_type": e.track_type, "rank": rank})]

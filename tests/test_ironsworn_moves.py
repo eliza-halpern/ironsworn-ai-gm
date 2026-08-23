@@ -399,8 +399,16 @@ class TestVerifiedAgainstSRD(unittest.TestCase):
         self.assertEqual([x.move for x in invoke.on_miss], ["pay_the_price"])
 
     def test_turn_the_tide_is_once_per_fight(self):
-        """SRD:1416 — "Once per fight". Previously unenforced."""
-        self.assertEqual(self.ir.move("turn_the_tide").once_per, "fight")
+        """
+        SRD:1416 — "Once per fight".
+
+        The scope names the *track type* that bounds it, because that is what
+        can reset it. Naming it "fight" while the track type was "combat" meant
+        nothing ever cleared it, so the limit was silently once per character.
+        """
+        move = self.ir.move("turn_the_tide")
+        self.assertEqual(move.once_per, "combat")
+        self.assertEqual(move.once_per_label, "fight")
 
     def test_companion_endure_harm_strong_hit_heals_the_companion(self):
         """SRD:1659 — 'your companion rallies. Give them +1 health.' The outcome

@@ -331,6 +331,13 @@ class Sheet:
         self.tracks.setdefault(track_type, {})[name] = track
         return track
 
+    def clear_scope(self, scope: str) -> None:
+        """
+        Release once-per-<scope> limits. Without this a "once per fight" limit
+        is really once per character, since nothing would ever reset it.
+        """
+        self.used_once = {k for k in self.used_once if not k.endswith(f"@{scope}")}
+
     def rank_ladder(self) -> List[str]:
         return [r.id for r in self.schema.tracks.ranks]
 

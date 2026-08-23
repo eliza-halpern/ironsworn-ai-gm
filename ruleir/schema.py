@@ -596,9 +596,14 @@ class Move(_Base):
     # Effects applied on any result.
     always: List[Effect] = Field(default_factory=list)
     reactive: bool = False                # triggered by the system, not the player
-    # "Once per fight" (Turn the Tide, SRD:1416). The scope names a flag that is
-    # cleared when that scope ends.
-    once_per: Optional[str] = None        # e.g. "fight", "scene", "session"
+    # "Once per fight" (Turn the Tide, SRD:1416).
+    #
+    # The scope must name a *track type*, because that is what bounds it: the
+    # limit resets when a track of that type starts, or when the last one ends.
+    # Naming it "fight" while the track type was "combat" meant nothing ever
+    # reset it, making "once per fight" silently once per character.
+    once_per: Optional[str] = None        # a track_type, e.g. "combat"
+    once_per_label: Optional[str] = None  # player-facing wording, e.g. "fight"
     # Guidance for the intent classifier: what this move is NOT for. Authored
     # judgment rather than anything extractable, but per-system, so it lives in
     # the IR instead of in a hardcoded prompt.

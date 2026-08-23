@@ -120,8 +120,9 @@ class MoveRunner:
         if move.once_per:
             key = f"{move.id}@{move.once_per}"
             if key in self.sheet.used_once:
+                label = move.once_per_label or move.once_per
                 raise MoveNotAvailable(
-                    move.id, f"{move.name} can only be used once per {move.once_per}.")
+                    move.id, f"{move.name} can only be used once per {label}.")
         if move.requires:
             scope = {**self.sheet.eval_context(), **ctx,
                      "has_combat_track": self.sheet.get_track("combat") is not None,
