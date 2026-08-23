@@ -136,6 +136,25 @@ Face Danger weak hit (SRD:921), Secure an Advantage strong hit (SRD:955), Enter 
 
 ---
 
+### D-020 · Datasworn disagrees with the SRD on a Pay the Price boundary · `settled`
+
+- **Book** — SRD:1884 puts "It is stressful" at **69-77** and "A surprising development complicates
+  your quest" at **78-85**.
+- **Datasworn** — has 69-76 and 77-85. Every other row in the table matches.
+- **IR** — follows the SRD. A roll of 77 is "It is stressful."
+- **Why it matters beyond one row** — the engine inherited this silently, and the two rows differ in
+  kind, not just in text: "It is stressful" carries a mechanical cost (Endure Stress) while "A
+  surprising development" is purely narrative. So a roll of 77 cost the player *nothing* when it
+  should have cost spirit.
+- **The general lesson** — the golden IR must be authored against the **book**, not inherited from a
+  machine-readable edition, however convenient. Datasworn is a community project and can be wrong.
+  This is exactly the class of error the differential test exists to surface, found here by reading
+  the SRD rather than by running the pipeline. It also revises D-011: Datasworn is a good source for
+  *structure* (a move's legal stats) but every value it supplies still needs checking against the
+  text.
+
+---
+
 ## Settled — house rules removed
 
 These were deliberate departures from the book, added to make play work with an LLM at the table.
@@ -143,20 +162,12 @@ These were deliberate departures from the book, added to make play work with an 
 
 | ID | Rule | Was | Status |
 |---|---|---|---|
-| D-012 | Pay the Price re-weighted "for TEETH" | house | canonical version in the IR; legacy path dies with `graph.py` |
+| D-012 | Pay the Price re-weighted "for TEETH" | house | **removed** |
 | D-013 | Combat misses remapped into the harm range | house | **removed** |
 | D-014 | Mercy bounce: +2 momentum after 3 straight misses | house | **removed** |
 | D-015 | Vow cap | guards | **removed** |
 | D-016 | Prep cap on repeated Secure an Advantage | guards | **removed** |
 | D-017 | Tactical cooldown on a just-failed move | guards | **removed** |
-
-**D-012 is the one exception, and deliberately so.** Removing the re-weighting from
-`agent/graph.py`'s `apply_pay_the_price` means applying the canonical row's effect instead — but the
-Datasworn rows are prose, so those effects had to be authored. They now exist, attached per row in
-`ironsworn.canonical.ruleir.json`. Back-porting them into `graph.py` would be work on a function
-scheduled for deletion once the IR move path replaces it, so the legacy partition stays until then.
-Until that swap lands, the running engine still has one active house rule. Tracked as
-[O-005](#o-005--legacy-pay-the-price-still-uses-the-house-partition--open).
 
 **Why they existed.** Two reasons, and neither survives contact with the corrected rules.
 
@@ -224,15 +235,6 @@ resolved by deletion rather than by separation.
   deterministic when no agent is in the loop.
 - **Interacts with** [D-008](#d-008--harm-is-weapon-based-and-marks-progress-per-point--settled) —
   with harm corrected, `dangerous` may prove too soft as a default. Re-measure once the corpus runs.
-
-### O-005 · Legacy Pay the Price still uses the house partition · `open`
-
-`agent/graph.py:apply_pay_the_price` continues to apply the "TEETH" re-weighting, and so also
-continues to narrate a canonical Datasworn row while applying a different effect (the D-004 bug).
-The canonical replacement is already authored in the IR. This closes when the IR move path replaces
-the legacy function, which is the next milestone after the 35 moves land. Flagged rather than
-silently carried, because until then "all house rules removed" is true of the IR and not yet of the
-running engine.
 
 ### O-003 · Does the IR model packs? · `open`
 

@@ -17,6 +17,20 @@ from langgraph.types import interrupt
 
 from core.architecture import ActionProposal, ResolutionResult, OutcomeType
 from core.models import ProgressTrack, Rank, Condition  # Condition needed for State Guard
+from ruleir.loader import load_system
+
+# The canonical Pay the Price table, authored from the SRD. Loaded once.
+# This is a bridge: the legacy engine reads the canonical rows so that text and
+# mechanical effect always describe the same outcome, rather than the old
+# house-tuned d100 partition which narrated one row and applied another.
+_CANONICAL_IR = None
+
+
+def _canonical_ptp_table():
+    global _CANONICAL_IR
+    if _CANONICAL_IR is None:
+        _CANONICAL_IR = load_system("ironsworn")
+    return _CANONICAL_IR.table("pay_the_price")
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -98,43 +112,24 @@ class GraphState(TypedDict):
 # ══════════════════════════════════════════════════════════════════
 
 
-# Combat moves that force Harm on a miss via Pay the Price (lose initiative / get hit)
-_COMBAT_MOVES = {"strike", "clash", "enter_the_fray", "battle", "end_the_fight"}
-
-
 _JOURNEY_MOVES = {"undertake_a_journey", "reach_your_destination"}
 
 
 def apply_pay_the_price(move_id, result, state, mechanics, gm=None, max_depth=4):
     """
-    On a miss, apply Pay the Price consequences.
-    v2: Reweighted for TEETH — 40% Harm, 20% Stress, 40% Other.
-    Combat context: misses on strike/clash ALWAYS deal harm (no soft exits).
+    On a miss, apply Pay the Price (SRD:1876).
 
-    STRICT TRACK ISOLATION: This function only modifies RESOURCES
-    (health, spirit, supply, momentum) and companion health.
-    It NEVER touches progress tracks directly. Journey misses
-    can only cost supply, spirit, or momentum — never foe progress.
+    Rolls the canonical d100 table and applies that row's own effect, so the
+    text shown to the player and the mechanical cost always describe the same
+    outcome. Most rows carry no mechanical cost at all — the book is explicit
+    that a result may be purely narrative.
 
-    Probability ranges (d100):
-      01-02: Roll again (worse) .................. 2%
-      03-22: Health -1 (physical harm) ........... 20%
-      23-42: Health -1 + Momentum -1 (hard harm) . 20%  → total Harm = 40%
-      43-52: Spirit -1 (stress/fear) ............. 10%
-      53-62: Spirit -1 + Momentum -1 (dread) ..... 10%  → total Stress = 20%
-      63-72: Supply -1 (resources wasted) ........ 10%
-      73-82: Momentum -2 (setback) ............... 10%
-      83-92: Health -1 AND Spirit -1 (brutal) .... 10%
-      93-98: Companion harm or self Health -1 .....  6%
-      99-00: Roll twice (both apply) ..............  2%
+    STRICT TRACK ISOLATION: only resources (health, spirit, supply, momentum)
+    and companion health are touched. Progress tracks are never modified here.
     """
     is_miss = result.outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE)
     if not is_miss:
         return []
-
-    # Combat context severity: combat misses ALWAYS deal harm first
-    is_combat_miss = move_id in _COMBAT_MOVES
-    is_critical = result.outcome == OutcomeType.CRITICAL_FAILURE
 
     messages = []
     rolls_remaining = 1
@@ -184,87 +179,52 @@ def apply_pay_the_price(move_id, result, state, mechanics, gm=None, max_depth=4)
             "effect": ptp_context_effect,
         })
 
-        harm_amount = 2 if is_critical else 1  # Crits deal double
+        # ── Apply the canonical row's own effect (SRD:1907) ──
+        # The book maps narrative outcomes to mechanical penalties explicitly:
+        #   physical hardship or injury   -> Endure Harm, -health
+        #   disheartened or frightened    -> Endure Stress, -spirit
+        #   lost equipment or resources   -> -supply
+        #   wasted moments, poor position -> -momentum
+        #   ally or companion endangered  -> the cost falls on them
+        # Every other row is purely narrative. SRD:1917 is explicit that "a
+        # result might also be purely narrative without an immediate mechanical
+        # cost", so applying nothing is correct rather than incomplete.
+        row = _canonical_ptp_table().lookup(roll_val)
+        for effect in (row.effects if row else []):
+            op = effect.op
 
-        if 1 <= roll_val <= 2:
-            rolls_remaining += 1
-        elif 3 <= roll_val <= 22:
-            # Physical harm
-            state.update_resource("health", -harm_amount)
-            messages.append(f"  Health -{harm_amount} -> {state.get_stat('health')}")
-            suffer = process_suffer_chain("endure_harm", state, mechanics)
-            messages.extend(f"  {m}" for m in suffer)
-        elif 23 <= roll_val <= 42:
-            # Hard harm: health + momentum
-            state.update_resource("health", -harm_amount)
-            state.update_resource("momentum", -1)
-            messages.append(
-                f"  Health -{harm_amount} -> {state.get_stat('health')} | "
-                f"Momentum -1 -> {state.get_stat('momentum')}"
-            )
-            suffer = process_suffer_chain("endure_harm", state, mechanics)
-            messages.extend(f"  {m}" for m in suffer)
-        elif 43 <= roll_val <= 52:
-            # Stress
-            state.update_resource("spirit", -harm_amount)
-            messages.append(f"  Spirit -{harm_amount} -> {state.get_stat('spirit')}")
-            suffer = process_suffer_chain("endure_stress", state, mechanics)
-            messages.extend(f"  {m}" for m in suffer)
-        elif 53 <= roll_val <= 62:
-            # Dread: spirit + momentum
-            state.update_resource("spirit", -harm_amount)
-            state.update_resource("momentum", -1)
-            messages.append(
-                f"  Spirit -{harm_amount} -> {state.get_stat('spirit')} | "
-                f"Momentum -1 -> {state.get_stat('momentum')}"
-            )
-            suffer = process_suffer_chain("endure_stress", state, mechanics)
-            messages.extend(f"  {m}" for m in suffer)
-        elif 63 <= roll_val <= 72:
-            # Supply waste
-            state.update_resource("supply", -harm_amount)
-            messages.append(f"  Supply -{harm_amount} -> {state.get_stat('supply')}")
-            if state.get_stat("supply") == 0:
-                suffer = process_suffer_chain("out_of_supply", state, mechanics)
-                messages.extend(f"  {m}" for m in suffer)
-        elif 73 <= roll_val <= 82:
-            # Setback: momentum -2
-            state.update_resource("momentum", -2)
-            messages.append(f"  Momentum -2 -> {state.get_stat('momentum')}")
-        elif 83 <= roll_val <= 92:
-            # Brutal: health AND spirit
-            state.update_resource("health", -1)
-            state.update_resource("spirit", -1)
-            messages.append(
-                f"  Health -1 -> {state.get_stat('health')} | "
-                f"Spirit -1 -> {state.get_stat('spirit')}"
-            )
-            suffer = process_suffer_chain("endure_harm", state, mechanics)
-            messages.extend(f"  {m}" for m in suffer)
-            suffer = process_suffer_chain("endure_stress", state, mechanics)
-            messages.extend(f"  {m}" for m in suffer)
-        elif 93 <= roll_val <= 98:
-            companion = state.get_companion()
-            if companion:
-                state.update_companion_health(companion.name, -harm_amount)
-                messages.append(
-                    f"  {companion.name} takes {harm_amount} harm! "
-                    f"(Health: {companion.health}/5)"
-                )
-                suffer = process_suffer_chain(
-                    "companion_endure_harm", state, mechanics
-                )
-                messages.extend(f"  {m}" for m in suffer)
-            else:
-                state.update_resource("health", -harm_amount)
-                messages.append(
-                    f"  Health -{harm_amount} -> {state.get_stat('health')} "
-                    "(no ally — you take the harm)"
-                )
-                suffer = process_suffer_chain("endure_harm", state, mechanics)
-                messages.extend(f"  {m}" for m in suffer)
-        elif 99 <= roll_val <= 100:
-            rolls_remaining += 2
+            if op == "adjust":
+                new_val = state.update_resource(effect.target, effect.value)
+                messages.append(f"  {effect.target.capitalize()} {effect.value:+d} -> {new_val}")
+                if effect.target == "supply" and new_val == 0:
+                    messages.extend(f"  {m}" for m in
+                                    process_suffer_chain("out_of_supply", state, mechanics))
+
+            elif op == "invoke_move":
+                amount = effect.args.get("value", 1)
+                if effect.move == "companion_endure_harm" and state.get_companion() is None:
+                    # "(or you are, if alone)" — SRD:1899.
+                    state.update_resource("health", -amount)
+                    messages.append(f"  Health -{amount} -> {state.get_stat('health')} (no ally — you take it)")
+                    messages.extend(f"  {m}" for m in
+                                    process_suffer_chain("endure_harm", state, mechanics))
+                else:
+                    if effect.move == "endure_harm":
+                        state.update_resource("health", -amount)
+                        messages.append(f"  Health -{amount} -> {state.get_stat('health')}")
+                    elif effect.move == "endure_stress":
+                        state.update_resource("spirit", -amount)
+                        messages.append(f"  Spirit -{amount} -> {state.get_stat('spirit')}")
+                    elif effect.move == "companion_endure_harm":
+                        companion = state.get_companion()
+                        state.update_companion_health(companion.name, -amount)
+                        messages.append(f"  {companion.name} takes {amount} harm "
+                                        f"(Health: {companion.health}/5)")
+                    messages.extend(f"  {m}" for m in
+                                    process_suffer_chain(effect.move, state, mechanics))
+
+            elif op == "roll_table":
+                rolls_remaining += 1
 
     return messages
 
