@@ -236,6 +236,17 @@ resolved by deletion rather than by separation.
 - **Interacts with** [D-008](#d-008--harm-is-weapon-based-and-marks-progress-per-point--settled) —
   with harm corrected, `dangerous` may prove too soft as a default. Re-measure once the corpus runs.
 
+### O-006 · Aid Your Ally has no target in a single-character engine · `open`
+
+Aid Your Ally (SRD:1294) transfers the benefit of Secure an Advantage to "an ally (another player's
+character)". This engine models one character; companions are assets, not allies. So the momentum
+transfer has nowhere to land and is encoded as narrative, while the initiative effects — which are
+the acting character's own state — do apply.
+
+The move is the only one in the set that assumes co-op play, so it is a thin edge of a much larger
+question: does the engine ever model a party? Deferred until there is a reason to answer it. Noted
+here so the move's empty effects read as a known limitation rather than an authoring miss.
+
 ### O-003 · Does the IR model packs? · `open`
 
 SRD:1360 combines multiple foes into one track with rank increased by one (small pack) or two

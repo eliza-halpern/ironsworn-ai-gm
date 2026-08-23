@@ -265,12 +265,88 @@ class TestReferentialIntegrity(unittest.TestCase):
                     for roll in (1, 50, 100):
                         self.assertIsNotNone(t.lookup(roll))
 
-    def test_low_confidence_moves_are_flagged_not_hidden(self):
-        """Two moves were authored without reading their full SRD text."""
-        low = {m.id: m.provenance.confidence
-               for m in self.ir.moves if m.provenance.confidence < 1.0}
-        self.assertEqual(set(low), {"draw_the_circle", "aid_your_ally"})
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEffectTargetsAreDeclared(unittest.TestCase):
+    """
+    Every target a move writes to must exist in the sheet schema.
+
+    An undeclared `adjust` target raises at runtime; an undeclared `set` target
+    silently creates a flag nothing renders. Both are the kind of error that
+    only shows up on the one turn that triggers the rule, so it is checked
+    statically here instead.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ir = load_system("ironsworn")
+        cls.numeric = set(cls.ir.sheet.resource_ids()) | set(cls.ir.sheet.stat_ids())
+        cls.flags = set(cls.ir.sheet.flags)
+
+    def test_adjust_targets_are_resources_or_stats(self):
+        for m in self.ir.moves:
+            for e in all_effects(m):
+                if isinstance(e, AdjustEffect):
+                    with self.subTest(move=m.id, target=e.target):
+                        self.assertIn(e.target, self.numeric)
+
+    def test_set_targets_are_declared(self):
+        for m in self.ir.moves:
+            for e in all_effects(m):
+                if isinstance(e, SetEffect):
+                    with self.subTest(move=m.id, target=e.target):
+                        self.assertIn(e.target, self.numeric | self.flags)
+
+    def test_conditions_referenced_by_moves_exist(self):
+        known = {c.id for c in self.ir.sheet.conditions}
+        for m in self.ir.moves:
+            for e in all_effects(m):
+                if e.op in ("add_condition", "remove_condition"):
+                    with self.subTest(move=m.id, condition=e.condition):
+                        self.assertIn(e.condition, known)
+
+    def test_no_move_is_left_at_low_confidence(self):
+        """draw_the_circle and aid_your_ally were re-authored from the SRD."""
+        low = {m.id: m.provenance.confidence
+               for m in self.ir.moves if m.provenance.confidence < 1.0}
+        self.assertEqual(low, {})
+
+
+class TestDrawTheCircle(unittest.TestCase):
+    """SRD:1214 — boasts are self-imposed handicaps traded for momentum."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.move = load_system("ironsworn").move("draw_the_circle")
+
+    def test_rolls_heart_only(self):
+        self.assertEqual([o.stat for o in self.move.trigger.roll_options], ["heart"])
+
+    def test_starts_with_initiative(self):
+        """SRD:1232 — you have initiative unless you miss or grant first strike."""
+        self.assertEqual([e.value for e in self.move.setup
+                          if isinstance(e, SetEffect) and e.target == "initiative"], [True])
+
+    def test_strong_hit_offers_up_to_three_boasts(self):
+        effects = self.move.outcomes["strong_hit"].effects
+        self.assertEqual(effects[0].value, 1)                      # base +1 momentum
+        choice = effects[1]
+        self.assertEqual(choice.count, 3)
+        self.assertEqual(len(choice.options), 5)
+
+    def test_weak_hit_offers_one_boast(self):
+        self.assertEqual(self.move.outcomes["weak_hit"].effects[0].count, 1)
+
+    def test_grant_first_strike_hands_over_initiative(self):
+        boast = self.move.outcomes["weak_hit"].effects[0].options[0]
+        self.assertIn("first strike", boast.label.lower())
+        self.assertFalse(next(e.value for e in boast.effects
+                              if isinstance(e, SetEffect) and e.target == "initiative"))
+
+    def test_miss_gives_the_foe_initiative(self):
+        self.assertFalse(next(e.value for e in self.move.outcomes["miss"].effects
+                              if isinstance(e, SetEffect) and e.target == "initiative"))

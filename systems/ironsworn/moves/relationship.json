@@ -9,9 +9,21 @@
         "text": "When you attempt to persuade someone to do something, envision your approach and roll.",
         "method": "player_choice",
         "roll_options": [
-          { "using": "stat", "stat": "heart", "text": "Charm, pacify, barter, or convince (add +1 if you share a bond)" },
-          { "using": "stat", "stat": "iron", "text": "Threaten or incite" },
-          { "using": "stat", "stat": "shadow", "text": "Lie or swindle" }
+          {
+            "using": "stat",
+            "stat": "heart",
+            "text": "Charm, pacify, barter, or convince (add +1 if you share a bond)"
+          },
+          {
+            "using": "stat",
+            "stat": "iron",
+            "text": "Threaten or incite"
+          },
+          {
+            "using": "stat",
+            "stat": "shadow",
+            "text": "Lie or swindle"
+          }
         ]
       },
       "resolution": "action_roll",
@@ -19,22 +31,48 @@
         "strong_hit": {
           "text": "They'll do what you want or share what they know. Take +1 momentum. If you use this exchange to Gather Information, make that move now and add +1.",
           "effects": [
-            { "op": "adjust", "target": "momentum", "value": 1 },
-            { "op": "grant_option", "id": "compelled", "adds": 1, "applies_to": ["gather_information"], "expires_after": 1 }
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            },
+            {
+              "op": "grant_option",
+              "id": "compelled",
+              "adds": 1,
+              "applies_to": [
+                "gather_information"
+              ],
+              "expires_after": 1
+            }
           ]
         },
         "weak_hit": {
           "text": "As above, but they ask something of you in return. Envision what they want.",
-          "effects": [{ "op": "adjust", "target": "momentum", "value": 1 }]
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ]
         },
         "miss": {
           "text": "They refuse or make a demand which costs you greatly. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1143", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1143",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "sojourn",
       "name": "Sojourn",
@@ -42,110 +80,460 @@
       "trigger": {
         "text": "When you spend time in a community seeking assistance, roll +heart. If you share a bond, add +1.",
         "method": "player_choice",
-        "roll_options": [{ "using": "stat", "stat": "heart" }]
-      },
-      "resolution": "action_roll",
-      "outcomes": {
-        "strong_hit": {
-          "text": "You and your allies may each choose two. If you share a bond, choose one more.",
-          "effects": [{
-            "op": "choose", "count": 2,
-            "prompt": "Choose two recover actions.",
-            "options": [
-              { "label": "Mend: Clear a wounded debility and take +1 health.",
-                "effects": [{ "op": "remove_condition", "condition": "wounded" },
-                            { "op": "adjust", "target": "health", "value": 1 }] },
-              { "label": "Hearten: Clear a shaken debility and take +1 spirit.",
-                "effects": [{ "op": "remove_condition", "condition": "shaken" },
-                            { "op": "adjust", "target": "spirit", "value": 1 }] },
-              { "label": "Equip: Clear an unprepared debility and take +1 supply.",
-                "effects": [{ "op": "remove_condition", "condition": "unprepared" },
-                            { "op": "adjust", "target": "supply", "value": 1 }] },
-              { "label": "Recuperate: Take +2 health for yourself and any companions.",
-                "effects": [{ "op": "adjust", "target": "health", "value": 2 }] },
-              { "label": "Consort: Take +2 spirit.",
-                "effects": [{ "op": "adjust", "target": "spirit", "value": 2 }] },
-              { "label": "Provision: Take +2 supply.",
-                "effects": [{ "op": "adjust", "target": "supply", "value": 2 }] },
-              { "label": "Plan: Take +2 momentum.",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": 2 }] },
-              { "label": "Take a quest: Swear an Iron Vow and add +1.",
-                "effects": [{ "op": "grant_option", "id": "community_quest", "adds": 1,
-                              "applies_to": ["swear_an_iron_vow"], "expires_after": 1 }] }
-            ]
-          }]
-        },
-        "weak_hit": {
-          "text": "Choose one. If you share a bond, choose one more.",
-          "effects": [{
-            "op": "choose", "count": 1,
-            "prompt": "Choose one recover action.",
-            "options": [
-              { "label": "Mend: Clear a wounded debility and take +1 health.",
-                "effects": [{ "op": "remove_condition", "condition": "wounded" },
-                            { "op": "adjust", "target": "health", "value": 1 }] },
-              { "label": "Hearten: Clear a shaken debility and take +1 spirit.",
-                "effects": [{ "op": "remove_condition", "condition": "shaken" },
-                            { "op": "adjust", "target": "spirit", "value": 1 }] },
-              { "label": "Equip: Clear an unprepared debility and take +1 supply.",
-                "effects": [{ "op": "remove_condition", "condition": "unprepared" },
-                            { "op": "adjust", "target": "supply", "value": 1 }] },
-              { "label": "Recuperate: Take +2 health for yourself and any companions.",
-                "effects": [{ "op": "adjust", "target": "health", "value": 2 }] },
-              { "label": "Consort: Take +2 spirit.",
-                "effects": [{ "op": "adjust", "target": "spirit", "value": 2 }] },
-              { "label": "Provision: Take +2 supply.",
-                "effects": [{ "op": "adjust", "target": "supply", "value": 2 }] },
-              { "label": "Plan: Take +2 momentum.",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": 2 }] }
-            ]
-          }]
-        },
-        "miss": {
-          "text": "You find no help here. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
-        }
-      },
-      "provenance": { "method": "hand", "source": "SRD:1171", "confidence": 1.0 }
-    },
-
-    {
-      "id": "draw_the_circle",
-      "name": "Draw the Circle",
-      "category": "relationship",
-      "trigger": {
-        "text": "When you challenge someone to a formal duel, or accept a challenge, roll.",
-        "method": "player_choice",
         "roll_options": [
-          { "using": "stat", "stat": "heart", "text": "With a show of bravado" },
-          { "using": "stat", "stat": "iron", "text": "With intimidation" },
-          { "using": "stat", "stat": "shadow", "text": "With trickery" }
+          {
+            "using": "stat",
+            "stat": "heart"
+          }
         ]
       },
       "resolution": "action_roll",
       "outcomes": {
         "strong_hit": {
-          "text": "Take +2 momentum, or add +1 in the fight to come.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "Choose one.",
-            "options": [
-              { "label": "Take +2 momentum.",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": 2 }] },
-              { "label": "Add +1 in the fight to come.",
-                "effects": [{ "op": "grant_option", "id": "duel_edge", "adds": 1, "expires_after": 1 }] }
-            ]
-          }]
+          "text": "You and your allies may each choose two. If you share a bond, choose one more.",
+          "effects": [
+            {
+              "op": "choose",
+              "count": 2,
+              "prompt": "Choose two recover actions.",
+              "options": [
+                {
+                  "label": "Mend: Clear a wounded debility and take +1 health.",
+                  "effects": [
+                    {
+                      "op": "remove_condition",
+                      "condition": "wounded"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Hearten: Clear a shaken debility and take +1 spirit.",
+                  "effects": [
+                    {
+                      "op": "remove_condition",
+                      "condition": "shaken"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "spirit",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Equip: Clear an unprepared debility and take +1 supply.",
+                  "effects": [
+                    {
+                      "op": "remove_condition",
+                      "condition": "unprepared"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Recuperate: Take +2 health for yourself and any companions.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "Consort: Take +2 spirit.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "spirit",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "Provision: Take +2 supply.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "Plan: Take +2 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "Take a quest: Swear an Iron Vow and add +1.",
+                  "effects": [
+                    {
+                      "op": "grant_option",
+                      "id": "community_quest",
+                      "adds": 1,
+                      "applies_to": [
+                        "swear_an_iron_vow"
+                      ],
+                      "expires_after": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
-        "weak_hit": { "text": "The duel begins on even terms.", "effects": [] },
+        "weak_hit": {
+          "text": "Choose one. If you share a bond, choose one more.",
+          "effects": [
+            {
+              "op": "choose",
+              "count": 1,
+              "prompt": "Choose one recover action.",
+              "options": [
+                {
+                  "label": "Mend: Clear a wounded debility and take +1 health.",
+                  "effects": [
+                    {
+                      "op": "remove_condition",
+                      "condition": "wounded"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Hearten: Clear a shaken debility and take +1 spirit.",
+                  "effects": [
+                    {
+                      "op": "remove_condition",
+                      "condition": "shaken"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "spirit",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Equip: Clear an unprepared debility and take +1 supply.",
+                  "effects": [
+                    {
+                      "op": "remove_condition",
+                      "condition": "unprepared"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Recuperate: Take +2 health for yourself and any companions.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "Consort: Take +2 spirit.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "spirit",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "Provision: Take +2 supply.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "Plan: Take +2 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
         "miss": {
-          "text": "The duel begins at a disadvantage. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "text": "You find no help here. Pay the Price.",
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1204", "confidence": 0.7 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1171",
+        "confidence": 1.0
+      }
     },
-
+    {
+      "id": "draw_the_circle",
+      "name": "Draw the Circle",
+      "category": "relationship",
+      "trigger": {
+        "text": "When you challenge someone to a formal duel, or accept a challenge, roll +heart. If you share a bond with this community, add +1.",
+        "method": "player_choice",
+        "roll_options": [
+          {
+            "using": "stat",
+            "stat": "heart"
+          }
+        ]
+      },
+      "resolution": "action_roll",
+      "setup": [
+        {
+          "op": "set",
+          "target": "initiative",
+          "value": true
+        }
+      ],
+      "outcomes": {
+        "strong_hit": {
+          "text": "Take +1 momentum. You may also choose up to three boasts and take +1 momentum for each.",
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            },
+            {
+              "op": "choose",
+              "count": 3,
+              "prompt": "You may choose up to three boasts, taking +1 momentum for each.",
+              "options": [
+                {
+                  "label": "Grant first strike: Your foe has initiative.",
+                  "effects": [
+                    {
+                      "op": "set",
+                      "target": "initiative",
+                      "value": false
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Bare yourself: Take no benefit of armor or shield; your foe's harm is +1.",
+                  "effects": [
+                    {
+                      "op": "set",
+                      "target": "bared",
+                      "value": true
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Hold no iron: Take no benefit of weapons; your harm is 1.",
+                  "effects": [
+                    {
+                      "op": "set",
+                      "target": "weapon",
+                      "value": "unarmed"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Bloody yourself: Endure Harm (1 harm).",
+                  "effects": [
+                    {
+                      "op": "invoke_move",
+                      "move": "endure_harm",
+                      "args": {
+                        "value": 1
+                      }
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "To the death: One way or another, this fight must end with death.",
+                  "effects": [
+                    {
+                      "op": "set",
+                      "target": "to_the_death",
+                      "value": true
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "text": "You may choose one boast in exchange for +1 momentum.",
+          "effects": [
+            {
+              "op": "choose",
+              "count": 1,
+              "prompt": "You may choose one boast in exchange for +1 momentum.",
+              "options": [
+                {
+                  "label": "Grant first strike: Your foe has initiative.",
+                  "effects": [
+                    {
+                      "op": "set",
+                      "target": "initiative",
+                      "value": false
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Bare yourself: Take no benefit of armor or shield; your foe's harm is +1.",
+                  "effects": [
+                    {
+                      "op": "set",
+                      "target": "bared",
+                      "value": true
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Hold no iron: Take no benefit of weapons; your harm is 1.",
+                  "effects": [
+                    {
+                      "op": "set",
+                      "target": "weapon",
+                      "value": "unarmed"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Bloody yourself: Endure Harm (1 harm).",
+                  "effects": [
+                    {
+                      "op": "invoke_move",
+                      "move": "endure_harm",
+                      "args": {
+                        "value": 1
+                      }
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "To the death: One way or another, this fight must end with death.",
+                  "effects": [
+                    {
+                      "op": "set",
+                      "target": "to_the_death",
+                      "value": true
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "miss": {
+          "text": "You begin the duel at a disadvantage. Your foe has initiative. Pay the Price.",
+          "effects": [
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": false
+            },
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
+        }
+      },
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1214",
+        "confidence": 1.0
+      }
+    },
     {
       "id": "forge_a_bond",
       "name": "Forge a Bond",
@@ -153,20 +541,48 @@
       "trigger": {
         "text": "When you spend significant time with a person or community, aid them, or bring them into your circle, roll +heart.",
         "method": "player_choice",
-        "roll_options": [{ "using": "stat", "stat": "heart" }]
+        "roll_options": [
+          {
+            "using": "stat",
+            "stat": "heart"
+          }
+        ]
       },
       "resolution": "action_roll",
       "outcomes": {
         "strong_hit": {
           "text": "Make note of the bond, mark a tick on your bond progress track, and choose one.",
           "effects": [
-            { "op": "mark_progress", "track_type": "bonds" },
-            { "op": "choose",
+            {
+              "op": "mark_progress",
+              "track_type": "bonds"
+            },
+            {
+              "op": "choose",
               "prompt": "Choose one.",
               "options": [
-                { "label": "Take +1 spirit.", "effects": [{ "op": "adjust", "target": "spirit", "value": 1 }] },
-                { "label": "Take +2 momentum.", "effects": [{ "op": "adjust", "target": "momentum", "value": 2 }] }
-              ] }
+                {
+                  "label": "Take +1 spirit.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "spirit",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Take +2 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
           ]
         },
         "weak_hit": {
@@ -175,12 +591,20 @@
         },
         "miss": {
           "text": "You are refused. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1240", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1240",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "test_your_bond",
       "name": "Test Your Bond",
@@ -188,20 +612,45 @@
       "trigger": {
         "text": "When your bond is tested through conflict, betrayal, or circumstance, roll +heart.",
         "method": "player_choice",
-        "roll_options": [{ "using": "stat", "stat": "heart" }]
+        "roll_options": [
+          {
+            "using": "stat",
+            "stat": "heart"
+          }
+        ]
       },
       "resolution": "action_roll",
       "outcomes": {
         "strong_hit": {
           "text": "This test has strengthened your bond. Choose one.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "Choose one.",
-            "options": [
-              { "label": "Take +1 spirit.", "effects": [{ "op": "adjust", "target": "spirit", "value": 1 }] },
-              { "label": "Take +2 momentum.", "effects": [{ "op": "adjust", "target": "momentum", "value": 2 }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "Choose one.",
+              "options": [
+                {
+                  "label": "Take +1 spirit.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "spirit",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Take +2 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
         "weak_hit": {
           "text": "Your bond is fragile and you must prove your loyalty. Envision what they ask of you, and do it (or Swear an Iron Vow). If you decline or fail, clear the bond and Pay the Price.",
@@ -209,27 +658,112 @@
         },
         "miss": {
           "text": "Clear the bond and Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1265", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1265",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "aid_your_ally",
       "name": "Aid Your Ally",
       "category": "relationship",
       "trigger": {
-        "text": "When you Secure an Advantage in direct support of an ally, and score a hit, they (not you) take the benefit. In combat this is a proactive move, made when you have initiative.",
+        "text": "When you Secure an Advantage in direct support of an ally, and score a hit, they (instead of you) can take the benefits of the move. If you are in combat and score a strong hit, you and your ally have initiative. NOTE: the benefit transfers to another player's character. This engine models a single character, so only the initiative effects apply mechanically.",
         "method": "player_choice",
-        "roll_options": []
+        "roll_options": [
+          {
+            "using": "stat",
+            "stat": "edge",
+            "text": "With speed, agility, or precision"
+          },
+          {
+            "using": "stat",
+            "stat": "heart",
+            "text": "With charm, loyalty, or courage"
+          },
+          {
+            "using": "stat",
+            "stat": "iron",
+            "text": "With aggressive action, forceful defense, strength, or endurance"
+          },
+          {
+            "using": "stat",
+            "stat": "shadow",
+            "text": "With deception, stealth, or trickery"
+          },
+          {
+            "using": "stat",
+            "stat": "wits",
+            "text": "With expertise, insight, or observation"
+          }
+        ]
       },
-      "resolution": null,
-      "always": [],
-      "outcomes": {},
-      "provenance": { "method": "hand", "source": "SRD:1290", "confidence": 0.8 }
+      "resolution": "action_roll",
+      "outcomes": {
+        "strong_hit": {
+          "text": "Your ally chooses between +2 momentum or making an immediate move with a +1 add. In combat, you and your ally both take or retain initiative.",
+          "effects": [
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": true
+            },
+            {
+              "op": "choose",
+              "prompt": "Your ally takes the benefit (narrative until multiplayer is modelled).",
+              "options": [
+                {
+                  "label": "Your ally takes +2 momentum.",
+                  "effects": []
+                },
+                {
+                  "label": "Your ally makes an immediate move with a +1 add.",
+                  "effects": []
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "text": "Your ally takes +1 momentum. This advantage is fleeting or your situation becomes more complicated. In combat, you both lose initiative.",
+          "effects": [
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": false
+            }
+          ]
+        },
+        "miss": {
+          "text": "One or both of you should Pay the Price. In combat, you both lose initiative.",
+          "effects": [
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": false
+            },
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
+        }
+      },
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1294",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "write_your_epilogue",
       "name": "Write Your Epilogue",
@@ -237,15 +771,33 @@
       "trigger": {
         "text": "When you retire from your life as Ironsworn, roll the challenge dice and compare to the number of filled boxes on your bonds progress track. Momentum is ignored on this roll.",
         "method": "player_choice",
-        "roll_options": [{ "using": "progress", "track_type": "bonds" }]
+        "roll_options": [
+          {
+            "using": "progress",
+            "track_type": "bonds"
+          }
+        ]
       },
       "resolution": "progress_roll",
       "outcomes": {
-        "strong_hit": { "text": "Things come to pass as you hoped.", "effects": [] },
-        "weak_hit": { "text": "Your life takes an unexpected turn, but not necessarily for the worse.", "effects": [] },
-        "miss": { "text": "Your fears are realized.", "effects": [] }
+        "strong_hit": {
+          "text": "Things come to pass as you hoped.",
+          "effects": []
+        },
+        "weak_hit": {
+          "text": "Your life takes an unexpected turn, but not necessarily for the worse.",
+          "effects": []
+        },
+        "miss": {
+          "text": "Your fears are realized.",
+          "effects": []
+        }
       },
-      "provenance": { "method": "hand", "source": "SRD:1316", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1316",
+        "confidence": 1.0
+      }
     }
   ]
 }

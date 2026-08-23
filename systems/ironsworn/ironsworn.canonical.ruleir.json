@@ -165,7 +165,11 @@
     },
     "flags": {
       "initiative": false,
-      "weapon": "deadly"
+      "weapon": "deadly",
+      "bared": false,
+      "to_the_death": false,
+      "dead": false,
+      "lost": false
     }
   },
   "resolution": [
