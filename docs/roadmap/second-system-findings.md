@@ -156,6 +156,47 @@ no branching dice expression, and directly undermining the harness's core guaran
 
 ---
 
+## Third probe: Cairn
+
+A second probe, run after the Blades fixes landed, deliberately aimed at axes neither Ironsworn nor
+Blades touches. Both of those are narrative-forward d6 games with small numbers and tier-based
+outcomes; they are less different from each other than they look.
+
+> This work is based on Cairn by Yochai Gal, licensed under CC BY-SA 4.0.
+
+Chosen because Cairn *inverts* several assumptions in a ~10-page SRD:
+
+| Axis | Cairn | Result |
+|---|---|---|
+| Roll-under resolution | a save passes on d20 **≤** ability, and 1 always passes / 20 always fails | **works unchanged** — ordered tiers handle the special cases |
+| No-roll resolution | attacks always land; you roll damage directly, then subtract Armor | **works unchanged** — a dice expression inside an effect value needs no profile at all |
+| Discrete structured resources | 10 inventory slots, bulky items take two, Fatigue occupies one, a full inventory drops you to 0 HP | **gap** |
+
+### The one gap: discrete structured resources
+
+`ResourceDef` models scalars. A counter can track *how many* slots are used, but not *what is in
+them* — so it cannot answer "do you still have the torch?", cannot make a bulky item cost two slots,
+and cannot represent Fatigue as an item that occupies one. The same gap covers D&D spell slots and
+any ammunition-as-items system.
+
+**Left unfixed, deliberately.** It is additive — a new sheet concept alongside resources, not a
+reshape of one — and neither Ironsworn nor Blades needs it. Designing an inventory model without a
+system actually running on it is how a schema acquires features for imaginary games. It gets built
+when a system that needs it is being ported, and the shape of that system decides the shape of the
+model. Recorded here so it is a known limit rather than a surprise.
+
+### Stopping rule
+
+Set before the probe ran: **if it is additive-only, stop and start Phase 3; if it breaks another
+shape assumption, the format needs more work first.**
+
+It was additive-only. Two of three inverted axes needed no changes at all, which is meaningfully
+different from Blades, where two of nine findings were shape assumptions. That is the convergence
+signal — the format's *shape* now looks right, and what remains are features rather than
+rethinks.
+
+---
+
 ## Order of work
 
 1. **W3** first — it is a correctness bug in the existing engine, independent of Blades.
