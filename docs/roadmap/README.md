@@ -125,6 +125,10 @@ and nothing to score against.
 - **[second-system-findings.md](second-system-findings.md)** — an attempt to encode *Blades in the
   Dark* in the format, run before building the ingester. Nine walls: two shape assumptions, one
   latent bug that breaks seeded replay, six additive gaps. The format survives with modifications.
+- **[move-review.md](move-review.md)** — the slow pass: every move's full SRD text read against its
+  full encoding, one at a time. 9 of 35 done, 10 findings, four of them serious — including three
+  progress moves that can never fire because no move creates a track. Documents why three layers of
+  automated checking all passed while these were present.
 - **[simplifications.md](simplifications.md)** — twelve structural redundancies the current design
   hides, with measurements: one fact stated in eleven places, three overlapping serialization
   mechanisms, a 43KB prompt that is a hand-written serialization of the IR. Mostly consequences of
