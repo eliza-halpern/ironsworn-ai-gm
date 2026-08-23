@@ -168,7 +168,8 @@
         "confidence": 1.0
       },
       "requires": "initiative",
-      "requires_text": "You must have initiative to Strike. Clash instead, or Secure an Advantage."
+      "requires_text": "You must have initiative to Strike. Clash instead, or Secure an Advantage.",
+      "disambiguation": "Lethal weapon attacks only. Throwing objects, shoving, taunting or improvised stunts are secure_an_advantage, face_danger or compel — not strike."
     },
     {
       "id": "clash",
@@ -273,7 +274,8 @@
         "confidence": 1.0
       },
       "requires": "not initiative",
-      "requires_text": "Clash is for when your foe has initiative. Strike instead."
+      "requires_text": "Clash is for when your foe has initiative. Strike instead.",
+      "disambiguation": "Fighting back when the foe has initiative. If you are avoiding rather than fighting back, that is face_danger."
     },
     {
       "id": "turn_the_tide",
@@ -491,7 +493,8 @@
         "method": "hand",
         "source": "SRD:1463",
         "confidence": 1.0
-      }
+      },
+      "disambiguation": "Resolves an entire fight in one roll. Use only when the details do not matter."
     }
   ]
 }

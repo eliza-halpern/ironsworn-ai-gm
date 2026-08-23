@@ -285,7 +285,8 @@
         "method": "hand",
         "source": "SRD:1876",
         "confidence": 1.0
-      }
+      },
+      "disambiguation": "Reactive — the system triggers it on a miss. Never classify player input as this."
     },
     {
       "id": "ask_the_oracle",

@@ -117,7 +117,8 @@
         "method": "hand",
         "source": "SRD:909",
         "confidence": 1.0
-      }
+      },
+      "disambiguation": "NOT for attacking (strike/clash), healing (heal), scavenging (resupply), camping (make_camp), travelling (undertake_a_journey), preparing (secure_an_advantage), or investigating (gather_information). Use it only when reacting to an immediate threat and no other move fits."
     },
     {
       "id": "secure_an_advantage",
@@ -212,7 +213,8 @@
         "method": "hand",
         "source": "SRD:938",
         "confidence": 1.0
-      }
+      },
+      "disambiguation": "Proactive, not reactive. Use it when sizing up or preparing before acting; if already under threat, that is face_danger."
     },
     {
       "id": "gather_information",
@@ -264,7 +266,8 @@
         "method": "hand",
         "source": "SRD:967",
         "confidence": 1.0
-      }
+      },
+      "disambiguation": "NOT for casual looking around — that is narrative_only. Use it when actively investigating something hidden or requiring effort to uncover."
     },
     {
       "id": "heal",

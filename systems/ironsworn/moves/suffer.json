@@ -205,7 +205,8 @@
         "method": "hand",
         "source": "SRD:1587",
         "confidence": 1.0
-      }
+      },
+      "disambiguation": "Reactive — the system triggers it. Never classify player input as this."
     },
     {
       "id": "endure_stress",
@@ -316,7 +317,8 @@
         "method": "hand",
         "source": "SRD:1679",
         "confidence": 1.0
-      }
+      },
+      "disambiguation": "Reactive — the system triggers it. Never classify player input as this."
     },
     {
       "id": "face_death",

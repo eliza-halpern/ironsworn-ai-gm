@@ -352,6 +352,10 @@ class Move(_Base):
     # Effects applied on any result.
     always: List[Effect] = Field(default_factory=list)
     reactive: bool = False                # triggered by the system, not the player
+    # Guidance for the intent classifier: what this move is NOT for. Authored
+    # judgment rather than anything extractable, but per-system, so it lives in
+    # the IR instead of in a hardcoded prompt.
+    disambiguation: Optional[str] = None
     provenance: Provenance = Field(default_factory=Provenance)
 
 

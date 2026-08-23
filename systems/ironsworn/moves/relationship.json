@@ -71,7 +71,8 @@
         "method": "hand",
         "source": "SRD:1143",
         "confidence": 1.0
-      }
+      },
+      "disambiguation": "Social pressure under resistance. Freely-given information is narrative_only."
     },
     {
       "id": "sojourn",
