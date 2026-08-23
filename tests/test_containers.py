@@ -190,21 +190,35 @@ class TestSerialisation(ContainerCase):
         self.assertEqual(restored.slots_used("inventory"), 3)
 
 
-class TestExistingSystemsUnaffected(unittest.TestCase):
-    """Ironsworn and Blades declare no containers and must be untouched."""
+class TestContainersInShippedSystems(unittest.TestCase):
+    """
+    Ironsworn uses a container for its bond roster; Blades declares none.
 
-    def test_systems_without_containers_still_load(self):
+    SRD:513 — "Make a note of the people or communities you share bonds with."
+    That roster is what makes "add +1 if you share a bond" answerable, and it
+    is separate from the bonds progress track that counts them.
+    """
+
+    def test_blades_declares_no_containers(self):
         from ruleir.loader import load_system
-        for system in ("ironsworn", "blades"):
-            with self.subTest(system=system):
-                ir = load_system(system)
-                self.assertEqual(ir.sheet.containers, [])
+        self.assertEqual(load_system("blades").sheet.containers, [])
 
-    def test_sheet_without_containers_has_none(self):
+    def test_ironsworn_declares_an_unlimited_bond_roster(self):
+        from ruleir.loader import load_system
+        containers = load_system("ironsworn").sheet.containers
+        self.assertEqual([c.id for c in containers], ["bond_list"])
+        self.assertTrue(containers[0].unlimited)
+
+    def test_characters_start_with_background_bonds(self):
+        """SRD:513 — "up to three background bonds"."""
         from ruleir.loader import load_characters, load_system
         ir = load_system("ironsworn")
-        sheet = load_characters(ir)["kara-ironhand"]
-        self.assertEqual(sheet.containers, {})
+        for key, sheet in load_characters(ir).items():
+            with self.subTest(character=key):
+                bonds = sheet.eval_context()["bond_list_items"]
+                self.assertGreaterEqual(len(bonds), 1)
+                self.assertLessEqual(len(bonds), 3)
+                self.assertEqual(sheet.get_track("bonds").ticks, len(bonds))
 
 
 if __name__ == "__main__":

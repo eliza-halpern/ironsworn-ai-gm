@@ -161,6 +161,10 @@ class Sheet:
             **{k: v for k, v in self.flags.items()
                if isinstance(v, (int, float, bool, str))},
             **{f"{c.id}_used": self.slots_used(c.id) for c in self.schema.containers},
+            # Each container's contents by name, so a rule can ask whether a
+            # specific entry is present — "do you share a bond with them?"
+            **{f"{c.id}_items": sorted(i.id for i in self.containers.get(c.id, []))
+               for c in self.schema.containers},
             "xp_earned": self.xp_earned,
             "xp_spent": self.xp_spent,
             "xp_available": self.xp_earned - self.xp_spent,
@@ -385,6 +389,8 @@ class Sheet:
     def capacity(self, container: str) -> int:
         """Slots available. May be an expression — Blades reads the load level."""
         cd = self._container_def(container)
+        if cd.unlimited:
+            return 10 ** 6
         if isinstance(cd.capacity, str):
             return int(self.expr.eval_int(cd.capacity, self.eval_context()).value)
         return int(cd.capacity)

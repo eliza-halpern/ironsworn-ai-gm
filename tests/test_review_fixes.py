@@ -89,11 +89,33 @@ class TestTracksAreCreated(FixCase):
         runner.run("enter_the_fray")
         runner.run("end_the_fight")               # must not raise MoveNotAvailable
 
-    def test_a_second_start_does_not_duplicate_the_track(self):
+    def test_re_entering_against_the_same_foe_does_not_duplicate(self):
         sheet, runner = self.play(seed=11)
-        runner.run("enter_the_fray")
-        runner.run("enter_the_fray")
+        runner.run("enter_the_fray", {"target_name": "Bandit Leader"})
+        runner.run("enter_the_fray", {"target_name": "Bandit Leader"})
         self.assertEqual(len(sheet.tracks_of("combat")), 1)
+
+    def test_a_different_foe_gets_its_own_track(self):
+        """SRD:1336 — "set the rank of each of your foes"."""
+        sheet, runner = self.play(seed=11)
+        runner.run("enter_the_fray", {"target_name": "Bandit Leader"})
+        runner.run("enter_the_fray", {"target_name": "Dire Wolf"})
+        self.assertEqual(sorted(sheet.tracks_of("combat")), ["Bandit Leader", "Dire Wolf"])
+
+    def test_unnamed_tracks_do_not_silently_collide(self):
+        """
+        Two unnamed vows are ambiguous, but swallowing the second is the worse
+        answer: it made a second vow impossible.
+        """
+        sheet, runner = self.play(seed=11)
+        runner.run("swear_an_iron_vow")
+        runner.run("swear_an_iron_vow")
+        self.assertEqual(len(sheet.tracks_of("vow")), 2)
+
+    def test_tracks_take_their_name_from_the_fiction(self):
+        sheet, runner = self.play(seed=11)
+        runner.run("swear_an_iron_vow", {"target_name": "Find the Lost Heir"})
+        self.assertIn("Find the Lost Heir", sheet.tracks_of("vow"))
 
 
 class TestHealRollMethod(FixCase):
@@ -226,12 +248,12 @@ class TestFlatMarking(FixCase):
         self.assertEqual(marks[0].ticks, 1)
 
     def test_a_bond_advances_one_tick_at_a_time(self):
+        """Six forges add at most six ticks, on top of the background bonds."""
         sheet, runner = self.play(seed=5)
-        for _ in range(6):
-            runner.run("forge_a_bond")
-        track = sheet.get_track("bonds")
-        if track:
-            self.assertLessEqual(track.ticks, 6)
+        before = sheet.get_track("bonds").ticks
+        for i in range(6):
+            runner.run("forge_a_bond", {"target_name": f"Ally {i}"})
+        self.assertLessEqual(sheet.get_track("bonds").ticks - before, 6)
 
 
 class TestImmediateInvocation(FixCase):
@@ -294,12 +316,30 @@ class TestConditionalBonuses(FixCase):
             with self.subTest(move=move_id):
                 self.assertTrue(self.ir.move(move_id).trigger.bonuses)
 
-    def test_an_offered_bonus_is_not_applied_silently(self):
-        """The condition is fictional, so the engine asks rather than assumes."""
+    def test_the_bond_bonus_is_a_lookup_not_a_prompt(self):
+        """
+        SRD:378 — "Bonds give you advantages ... when interacting with those you
+        have bonded with." The roster makes this answerable, so the engine
+        checks rather than asks.
+        """
         sheet = load_characters(self.ir)["kara-ironhand"]
-        runner = MoveRunner(self.ir, sheet, random.Random(4),
-                            chooser=lambda c: [1])        # decline
-        self.assertEqual(runner.run("gather_information").adds, 0)
+        bonded = sheet.eval_context()["bond_list_items"][0]
+        runner = MoveRunner(self.ir, sheet, random.Random(4), chooser=lambda c: [0])
+        self.assertEqual(runner.run("gather_information", {"target_name": bonded}).adds, 1)
+
+    def test_no_bonus_against_a_stranger(self):
+        sheet = load_characters(self.ir)["kara-ironhand"]
+        runner = MoveRunner(self.ir, sheet, random.Random(4), chooser=lambda c: [0])
+        self.assertEqual(runner.run("gather_information", {"target_name": "Stranger"}).adds, 0)
+
+    def test_forging_a_bond_records_the_name(self):
+        sheet = load_characters(self.ir)["kara-ironhand"]
+        runner = MoveRunner(self.ir, sheet, random.Random(2), chooser=lambda c: [0])
+        original = runner.engine.resolve
+        runner.engine.resolve = lambda p, c, **k: (
+            lambda r: (setattr(r, "tier", "strong_hit"), r)[1])(original(p, c, **k))
+        runner.run("forge_a_bond", {"target_name": "Ravensmoor"})
+        self.assertIn("Ravensmoor", sheet.eval_context()["bond_list_items"])
 
 
 if __name__ == "__main__":

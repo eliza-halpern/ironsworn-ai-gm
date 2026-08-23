@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from ruleir.schema import Layer, Move, RuleIR, Table
-from ruleir.sheet import Asset, Sheet
+from ruleir.sheet import Asset, Item, Sheet
 
 __all__ = ["load_ir", "load_system", "load_character", "load_characters", "SYSTEMS_DIR"]
 
@@ -139,12 +139,20 @@ def load_character(ir: RuleIR, path: Path | str,
     for asset in data.get("assets", []):
         sheet.add_asset(Asset(**asset))
 
+    known_containers = {c.id for c in ir.sheet.containers}
+    for container, items in data.get("containers", {}).items():
+        if container not in known_containers:
+            raise ValueError(f"{path.name}: unknown container {container!r}")
+        for item in items:
+            sheet.add_item(container, Item(**item))
+
     sheet.xp_earned = data.get("xp_earned", 0)
     sheet.xp_spent = data.get("xp_spent", 0)
 
     for ttype, bucket in data.get("tracks", {}).items():
         for track in bucket:
-            sheet.add_track(ttype, track["name"], track["rank"]).mark(track.get("ticks", 0))
+            created = sheet.add_track(ttype, track["name"], track["rank"])
+            created.ticks = min(track.get("ticks", 0), created.max_ticks)
 
     return sheet
 

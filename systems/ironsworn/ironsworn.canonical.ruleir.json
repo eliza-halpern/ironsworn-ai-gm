@@ -178,7 +178,14 @@
       "harm": "1 if weapon == 'unarmed' else (2 if weapon == 'deadly' else 1)",
       "rank_stress": "2",
       "companion_health": "0"
-    }
+    },
+    "containers": [
+      {
+        "id": "bond_list",
+        "name": "Bonds",
+        "unlimited": true
+      }
+    ]
   },
   "resolution": [
     {
@@ -415,9 +422,10 @@
   "moves": [],
   "context_names": [
     "amount",
-    "harm",
     "companion",
+    "companion_health",
+    "harm",
     "rank_stress",
-    "companion_health"
+    "target_name"
   ]
 }

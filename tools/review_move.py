@@ -94,6 +94,12 @@ def main(move_id: str) -> int:
     opts = ", ".join(f"+{o.stat or o.resource or o.track_type or o.using}"
                      for o in move.trigger.roll_options) or "-"
     print(f"  rolls         {opts}   (method: {move.trigger.method})")
+    for b in move.trigger.bonuses:
+        scope = f" [{'/'.join(b.applies_to)}]" if b.applies_to else ""
+        cond = f"when {b.when}" if b.when else "offered — condition is fictional"
+        print(f"  bonus         +{b.adds}{scope}: {b.text}  ({cond})")
+    if move.once_per:
+        print(f"  once_per      {move.once_per}")
     for group_name in ("setup", "always"):
         group = getattr(move, group_name)
         if group:

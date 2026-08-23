@@ -242,7 +242,8 @@
         "bonuses": [
           {
             "adds": 1,
-            "text": "You act within a community, or ask a person you share a bond with"
+            "text": "You act within a community, or ask a person you share a bond with",
+            "when": "has(bond_list_items, target_name)"
           }
         ]
       },
@@ -787,7 +788,8 @@
         "bonuses": [
           {
             "adds": 1,
-            "text": "You set off from a community you share a bond with (initial roll only)"
+            "text": "You set off from a community you share a bond with (initial roll only)",
+            "when": "has(bond_list_items, target_name)"
           }
         ]
       },
@@ -869,7 +871,8 @@
         {
           "op": "create_track",
           "track_type": "journey",
-          "default_rank": "dangerous"
+          "default_rank": "dangerous",
+          "name": "{target_name}"
         }
       ]
     },

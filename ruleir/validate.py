@@ -68,6 +68,7 @@ def _sheet_names(ir: RuleIR) -> Set[str]:
     names |= set(ir.sheet.derived)
     names |= set(ir.sheet.axes)
     names |= {f"{c.id}_used" for c in ir.sheet.containers}
+    names |= {f"{c.id}_items" for c in ir.sheet.containers}
     names |= {"xp_earned", "xp_spent", "xp_available"}
     return names
 

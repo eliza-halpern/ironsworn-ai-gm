@@ -19,6 +19,7 @@ orchestrator wires to a human-in-the-loop interrupt.
 from __future__ import annotations
 
 import random
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -128,6 +129,18 @@ class EffectInterpreter:
         scope = sheet.eval_context()
         scope.update(context or {})
         return scope
+
+    def _text(self, value, context) -> str:
+        """
+        Resolve a name field. "{target_name}" substitutes from the call context,
+        so a vow is recorded as "Find the Lost Heir" rather than as the literal
+        placeholder — which is what happened before templating existed.
+        """
+        if not isinstance(value, str):
+            return value
+        def sub(m):
+            return str(context.get(m.group(1), m.group(0)))
+        return re.sub(r"\{(\w+)\}", sub, value)
 
     def _amount(self, value, sheet: Sheet, context) -> int:
         if isinstance(value, bool):
@@ -262,9 +275,11 @@ class EffectInterpreter:
 
     def _add_item(self, e: AddItemEffect, sheet, context, depth) -> List[EffectLog]:
         size = self._amount(e.size, sheet, context)
-        item = Item(id=e.item, name=e.name or e.item, size=size, tags=list(e.tags))
+        item_id = self._text(e.item, context)
+        item = Item(id=item_id, name=self._text(e.name, context) or item_id,
+                    size=size, tags=list(e.tags))
         became_full = sheet.add_item(e.container, item)
-        logs = [EffectLog(op="add_item", target=e.container, value=e.item,
+        logs = [EffectLog(op="add_item", target=e.container, value=item_id,
                           message=f"{item.name} added to {e.container} "
                                   f"({sheet.slots_used(e.container)}/{sheet.capacity(e.container)})",
                           detail={"size": size})]
@@ -278,13 +293,21 @@ class EffectInterpreter:
         return logs
 
     def _remove_item(self, e: RemoveItemEffect, sheet, context, depth) -> List[EffectLog]:
-        if sheet.remove_item(e.container, e.item):
-            return [EffectLog(op="remove_item", target=e.container, value=e.item,
-                              message=f"{e.item} removed from {e.container}")]
+        item_id = self._text(e.item, context)
+        if sheet.remove_item(e.container, item_id):
+            return [EffectLog(op="remove_item", target=e.container, value=item_id,
+                              message=f"{item_id} removed from {e.container}")]
         return []
 
     def _create_track(self, e: CreateTrackEffect, sheet, context, depth) -> List[EffectLog]:
-        name = e.name or context.get("target_name") or e.track_type.title()
+        name = self._text(e.name, context) if e.name else None
+        if not name or "{" in name:
+            name = context.get("target_name") or ""
+        if not name:
+            # Never let two unnamed tracks of a type silently collide — a second
+            # vow would otherwise be swallowed by the first.
+            existing = len(sheet.tracks_of(e.track_type))
+            name = e.track_type.title() + (f" {existing + 1}" if existing else "")
         rank = e.rank or context.get("rank") or e.default_rank
         if rank is None:
             ladder = sheet.rank_ladder()

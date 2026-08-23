@@ -139,6 +139,9 @@ class ContainerDef(_Base):
     name: Optional[str] = None
     # Literal, or an expression — Blades' capacity comes from the chosen load level.
     capacity: Union[int, str] = 0
+    # A roster rather than a bag: Ironsworn's bond list records who you are
+    # bonded with and has no slot limit (SRD:513).
+    unlimited: bool = False
     # Move to make when the container fills (Cairn: reduced to 0 HP).
     on_full_move: Optional[str] = None
 

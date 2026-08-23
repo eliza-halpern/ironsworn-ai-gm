@@ -31,7 +31,8 @@
             "text": "You share a bond with them",
             "applies_to": [
               "heart"
-            ]
+            ],
+            "when": "has(bond_list_items, target_name)"
           }
         ]
       },
@@ -115,7 +116,8 @@
         "bonuses": [
           {
             "adds": 1,
-            "text": "You share a bond with them"
+            "text": "You share a bond with them",
+            "when": "has(bond_list_items, target_name)"
           }
         ]
       },
@@ -373,7 +375,8 @@
         "bonuses": [
           {
             "adds": 1,
-            "text": "You share a bond with this community"
+            "text": "You share a bond with this community",
+            "when": "has(bond_list_items, target_name)"
           }
         ]
       },
@@ -614,6 +617,12 @@
           "text": "Make note of the bond, mark a tick on your bond progress track, and choose one.",
           "effects": [
             {
+              "op": "add_item",
+              "container": "bond_list",
+              "item": "{target_name}",
+              "name": "{target_name}"
+            },
+            {
               "op": "create_track",
               "track_type": "bonds",
               "name": "Bonds",
@@ -664,6 +673,12 @@
                 {
                   "label": "Do it (or Swear an Iron Vow), and mark the bond",
                   "effects": [
+                    {
+                      "op": "add_item",
+                      "container": "bond_list",
+                      "item": "{target_name}",
+                      "name": "{target_name}"
+                    },
                     {
                       "op": "create_track",
                       "track_type": "bonds",
@@ -774,6 +789,11 @@
                   "label": "Decline or fail — clear the bond and Pay the Price",
                   "effects": [
                     {
+                      "op": "remove_item",
+                      "container": "bond_list",
+                      "item": "{target_name}"
+                    },
+                    {
                       "op": "unmark_progress",
                       "track_type": "bonds",
                       "mode": "flat",
@@ -792,6 +812,11 @@
         "miss": {
           "text": "Clear the bond and Pay the Price.",
           "effects": [
+            {
+              "op": "remove_item",
+              "container": "bond_list",
+              "item": "{target_name}"
+            },
             {
               "op": "unmark_progress",
               "track_type": "bonds",

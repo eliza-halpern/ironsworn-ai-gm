@@ -102,7 +102,8 @@
         {
           "op": "create_track",
           "track_type": "combat",
-          "default_rank": "dangerous"
+          "default_rank": "dangerous",
+          "name": "{target_name}"
         }
       ]
     },

@@ -171,7 +171,12 @@ class MoveRunner:
             if bonus.applies_to and stat_name not in bonus.applies_to:
                 continue
             if bonus.when:
-                if self.engine.expr.eval_bool(bonus.when, self.sheet.eval_context()):
+                # The guard must see the call context, not just the sheet:
+                # "add +1 if you share a bond with *them*" needs to know who
+                # `them` is. Defaults keep an absent target falsy rather than
+                # raising.
+                scope = {"target_name": "", **self.sheet.eval_context(), **ctx}
+                if self.engine.expr.eval_bool(bonus.when, scope):
                     adds += bonus.adds
                     result.logs.append(EffectLog(
                         op="bonus", target=move.id, delta=bonus.adds,

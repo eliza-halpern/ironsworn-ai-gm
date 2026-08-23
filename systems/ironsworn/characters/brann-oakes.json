@@ -3,16 +3,51 @@
   "name": "Brann Oakes",
   "concept": "A circuit-speaker who settles feuds with words and remembers every debt.",
   "role": "Social/lore, unarmed — tests the 1-harm floor and non-combat move coverage.",
-  "stats": { "heart": 3, "wits": 2, "iron": 2, "edge": 1, "shadow": 1 },
-  "resources": { "health": 5, "spirit": 5, "supply": 5, "momentum": 2 },
+  "stats": {
+    "heart": 3,
+    "wits": 2,
+    "iron": 2,
+    "edge": 1,
+    "shadow": 1
+  },
+  "resources": {
+    "health": 5,
+    "spirit": 5,
+    "supply": 5,
+    "momentum": 2
+  },
   "conditions": [],
-  "flags": { "initiative": false, "weapon": "unarmed" },
+  "flags": {
+    "initiative": false,
+    "weapon": "unarmed"
+  },
   "assets": [
     {
       "name": "Loremaster",
       "category": "path",
-      "abilities": ["When you Gather Information about a person or place, add +1."],
-      "move_bonuses": { "gather_information": 1 }
+      "abilities": [
+        "When you Gather Information about a person or place, add +1."
+      ],
+      "move_bonuses": {
+        "gather_information": 1
+      }
     }
-  ]
+  ],
+  "containers": {
+    "bond_list": [
+      {
+        "id": "Ravensmoor",
+        "name": "Ravensmoor"
+      }
+    ]
+  },
+  "tracks": {
+    "bonds": [
+      {
+        "name": "Bonds",
+        "rank": "troublesome",
+        "ticks": 1
+      }
+    ]
+  }
 }

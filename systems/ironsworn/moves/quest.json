@@ -17,7 +17,8 @@
         "bonuses": [
           {
             "adds": 1,
-            "text": "You share a bond with them"
+            "text": "You share a bond with them",
+            "when": "has(bond_list_items, target_name)"
           }
         ]
       },
@@ -87,7 +88,8 @@
         {
           "op": "create_track",
           "track_type": "vow",
-          "default_rank": "dangerous"
+          "default_rank": "dangerous",
+          "name": "{target_name}"
         }
       ]
     },

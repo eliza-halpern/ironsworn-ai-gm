@@ -3,18 +3,61 @@
   "name": "Sena Vell",
   "concept": "A scout who prefers a sling and a long look before acting.",
   "role": "Stealth/ranged with a companion — tests simple-weapon harm and the companion chain.",
-  "stats": { "shadow": 3, "edge": 2, "wits": 2, "heart": 1, "iron": 1 },
-  "resources": { "health": 5, "spirit": 5, "supply": 5, "momentum": 2 },
+  "stats": {
+    "shadow": 3,
+    "edge": 2,
+    "wits": 2,
+    "heart": 1,
+    "iron": 1
+  },
+  "resources": {
+    "health": 5,
+    "spirit": 5,
+    "supply": 5,
+    "momentum": 2
+  },
   "conditions": [],
-  "flags": { "initiative": false, "weapon": "simple" },
+  "flags": {
+    "initiative": false,
+    "weapon": "simple"
+  },
   "assets": [
     {
       "name": "Kestrel",
       "category": "companion",
-      "abilities": ["When you Gather Information with Kestrel aloft, add +1."],
+      "abilities": [
+        "When you Gather Information with Kestrel aloft, add +1."
+      ],
       "health": 4,
       "max_health": 4,
-      "move_bonuses": { "gather_information": 1 }
+      "move_bonuses": {
+        "gather_information": 1
+      }
     }
-  ]
+  ],
+  "containers": {
+    "bond_list": [
+      {
+        "id": "Whitefire",
+        "name": "Whitefire"
+      },
+      {
+        "id": "Old Mora",
+        "name": "Old Mora"
+      },
+      {
+        "id": "The Tinker's Circle",
+        "name": "The Tinker's Circle"
+      }
+    ]
+  },
+  "tracks": {
+    "bonds": [
+      {
+        "name": "Bonds",
+        "rank": "troublesome",
+        "ticks": 3
+      }
+    ]
+  }
 }
