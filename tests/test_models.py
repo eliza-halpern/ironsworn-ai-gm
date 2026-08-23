@@ -1,5 +1,5 @@
 """
-Unit tests for phase1_models.IronswornGameState.
+Unit tests for game.state.IronswornGameState.
 
 Test categories:
 ----------------

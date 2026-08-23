@@ -41,11 +41,17 @@ _DEFAULT_PAY_THE_PRICE_TABLE = [
 
 
 class IronswornMechanics(IMechanics):
-    def __init__(self, rulebook=None):
+    def __init__(self, rulebook=None, rng: Optional[random.Random] = None):
         """
         Optionally accepts a rulebook to load tables from ironsworn.json
         instead of using hardcoded fallbacks.
+
+        *rng* is the source of randomness for every roll this engine makes.
+        Pass a seeded ``random.Random`` to make a session reproducible; the
+        equivalence harness relies on this to replay a transcript through two
+        engines and diff the results. Defaults to an unseeded instance.
         """
+        self.rng = rng or random.Random()
         if rulebook and hasattr(rulebook, "get_pay_the_price_table"):
             self._pay_the_price_table = rulebook.get_pay_the_price_table()
         else:
@@ -71,9 +77,9 @@ class IronswornMechanics(IMechanics):
             challenge1 = manual_dice[1]
             challenge2 = manual_dice[2]
         else:
-            action_die = random.randint(1, 6)
-            challenge1 = random.randint(1, 10)
-            challenge2 = random.randint(1, 10)
+            action_die = self.rng.randint(1, 6)
+            challenge1 = self.rng.randint(1, 10)
+            challenge2 = self.rng.randint(1, 10)
 
         # 2. Calculate Action Score
         # Capped at 10 (Ironsworn Rule: Action score can never exceed 10)
@@ -171,8 +177,8 @@ class IronswornMechanics(IMechanics):
             challenge1 = manual_dice[0]
             challenge2 = manual_dice[1]
         else:
-            challenge1 = random.randint(1, 10)
-            challenge2 = random.randint(1, 10)
+            challenge1 = self.rng.randint(1, 10)
+            challenge2 = self.rng.randint(1, 10)
 
         successes = 0
         if progress_score > challenge1:
@@ -324,7 +330,7 @@ class IronswornMechanics(IMechanics):
         threshold = self._oracle_likelihoods.get(
             likelihood.lower().replace(" ", "_"), 50
         )
-        roll = manual_roll if manual_roll is not None else random.randint(1, 100)
+        roll = manual_roll if manual_roll is not None else self.rng.randint(1, 100)
         answer = "yes" if roll <= threshold else "no"
         return {
             "answer": answer,
@@ -342,7 +348,7 @@ class IronswornMechanics(IMechanics):
         falling back to hardcoded defaults otherwise.
         Returns {"roll": int, "result": str}.
         """
-        roll = manual_roll if manual_roll is not None else random.randint(1, 100)
+        roll = manual_roll if manual_roll is not None else self.rng.randint(1, 100)
         for low, high, text in self._pay_the_price_table:
             if low <= roll <= high:
                 return {"roll": roll, "result": text}

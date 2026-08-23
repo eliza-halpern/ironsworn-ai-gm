@@ -40,11 +40,13 @@ def _trim_to_last_sentence(text: str) -> str:
 
 
 class IronswornGMAgent(IGameMaster):
-    def __init__(self, model_name="gpt-4o", rulebook=None, mechanics=None):
+    def __init__(self, model_name="gpt-4o", rulebook=None, mechanics=None, rng=None):
         self.client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
         self.model_name = model_name
         self.rulebook = rulebook  # IRulebook — for move text and outcomes
         self.mechanics = mechanics  # IMechanics — for calculate_odds
+        # Shares the mechanics' random stream so one seed reproduces the session.
+        self.rng = rng or getattr(mechanics, "rng", None) or random.Random()
 
         # Tracks the current move context across the pipeline steps.
         # Set in propose_action, consumed in narrate_outcome.
@@ -796,7 +798,7 @@ class IronswornGMAgent(IGameMaster):
             def _pick(table_name, fallback):
                 table = rulebook.get_oracle_table(table_name)
                 if table and table != ["Table not found."]:
-                    raw = random.choice(table)
+                    raw = self.rng.choice(table)
                     # Strip datasworn links like [Name](datasworn:...)
                     if raw.startswith("[") and "](" in raw:
                         raw = raw.split("]")[0][1:]

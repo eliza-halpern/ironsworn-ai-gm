@@ -34,9 +34,6 @@ XP_PER_RANK = {
     Rank.EPIC: 5,
 }
 
-HARM_ON_MISS = {}
-STRESS_ON_MISS = {}
-
 SUFFER_MOVE_STATS = {
     "endure_harm": ["health", "iron"],
     "endure_stress": ["spirit", "heart"],
@@ -51,8 +48,6 @@ FORSAKE_VOW_SPIRIT_COST = {
     Rank.EXTREME: 4,
     Rank.EPIC: 5,
 }
-
-_MOVES_WITH_MISS_CONSEQUENCES = set(HARM_ON_MISS) | set(STRESS_ON_MISS)
 
 _GAME_OVER_PHRASES = ("You are dead.", "You succumb to despair. You are lost.")
 
@@ -103,28 +98,6 @@ class GraphState(TypedDict):
 # ══════════════════════════════════════════════════════════════════
 #  GAME MECHANICS (moved from main_rich.py)
 # ══════════════════════════════════════════════════════════════════
-
-
-def add_miss_consequences(move_id, result):
-    """Add hardcoded harm/stress to resource_updates for known moves on a miss."""
-    is_miss = result.outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE)
-    if not is_miss:
-        return
-    is_critical = result.outcome == OutcomeType.CRITICAL_FAILURE
-    if move_id in HARM_ON_MISS:
-        harm = HARM_ON_MISS[move_id]
-        if is_critical:
-            harm *= 2
-        result.resource_updates["health"] = (
-            result.resource_updates.get("health", 0) - harm
-        )
-    if move_id in STRESS_ON_MISS:
-        stress = STRESS_ON_MISS[move_id]
-        if is_critical:
-            stress *= 2
-        result.resource_updates["spirit"] = (
-            result.resource_updates.get("spirit", 0) - stress
-        )
 
 
 # Combat moves that force Harm on a miss via Pay the Price (lose initiative / get hit)
@@ -216,7 +189,7 @@ def apply_pay_the_price(move_id, result, state, mechanics, gm=None, max_depth=4)
         # Combat override: if this is a combat miss and the roll would
         # only deal momentum/narrative, force it into the Harm range.
         if is_combat_miss and 63 <= roll_val <= 82:
-            roll_val = random.randint(3, 42)  # Remap to Harm range
+            roll_val = mechanics.rng.randint(3, 42)  # Remap to Harm range
             messages.append(f"  (Combat severity: remapped to harm range {roll_val})")
 
         harm_amount = 2 if is_critical else 1  # Crits deal double
@@ -822,7 +795,7 @@ def resolve_move(gm, proposal, state, mechanics, rulebook=None):
         theme_table = rulebook.get_oracle_table("theme")
         if action_table != ["Table not found."] and theme_table != ["Table not found."]:
             oracle_hint = (
-                f"{random.choice(action_table)} + {random.choice(theme_table)}"
+                f"{rng.choice(action_table)} + {rng.choice(theme_table)}"
             )
             result.narrative_cues.append(f"Pay the Price oracle hint: {oracle_hint}")
 
@@ -844,7 +817,7 @@ def resolve_move(gm, proposal, state, mechanics, rulebook=None):
 # ══════════════════════════════════════════════════════════════════
 
 
-def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
+def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None, rng=None):
     """
     Factory function: builds and compiles the LangGraph StateGraph.
 
@@ -853,6 +826,10 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
 
     Returns a compiled graph ready for .stream() / .invoke().
     """
+
+    # Randomness for this graph. Shares the mechanics' stream by default so a
+    # single seed reproduces dice, oracle draws, and narrative jitter alike.
+    rng = rng or getattr(mechanics, "rng", None) or random.Random()
 
     # ── Anti-Zombie: consecutive clarification counter ───────
     #    Persists across graph invocations via closure.
@@ -1003,15 +980,15 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
         #  The drawn action+theme is stashed on state so the TUI
         #  can render it as a styled oracle block.
         # ══════════════════════════════════════════════════════
-        if random.random() < 0.10 and rulebook:
+        if rng.random() < 0.10 and rulebook:
             action_table = rulebook.get_oracle_table("action")
             theme_table = rulebook.get_oracle_table("theme")
             if (
                 action_table != ["Table not found."]
                 and theme_table != ["Table not found."]
             ):
-                oracle_action = random.choice(action_table)
-                oracle_theme = random.choice(theme_table)
+                oracle_action = rng.choice(action_table)
+                oracle_theme = rng.choice(theme_table)
                 oracle_event = f"{oracle_action} + {oracle_theme}"
 
                 # Generate a 1-sentence contextual interpretation
@@ -1608,9 +1585,6 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
             # ── Primary move resolution ──
             result, story = resolve_move(gm, proposal, state, mechanics, rulebook)
 
-            # Miss consequences
-            add_miss_consequences(move_id, result)
-
             # Track resource deltas before applying
             health_before = state.get_stat("health")
             spirit_before = state.get_stat("spirit")
@@ -1736,7 +1710,7 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                         "Your opponent presses the advantage, forcing you back",
                         "Time slips — the opportunity has passed",
                     ]
-                    _last_miss_context[0] = random.choice(miss_shifts)
+                    _last_miss_context[0] = rng.choice(miss_shifts)
             else:
                 _last_outcome_was_miss[0] = False
                 _last_miss_context[0] = ""
@@ -1823,7 +1797,7 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None):
                 and theme_table != ["Table not found."]
             ):
                 oracle_seed = (
-                    f"{random.choice(action_table)} + {random.choice(theme_table)}"
+                    f"{rng.choice(action_table)} + {rng.choice(theme_table)}"
                 )
 
         # Use the GM's LLM to generate a reactive narrative threat

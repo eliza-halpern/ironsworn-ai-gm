@@ -1,5 +1,5 @@
 """
-Comprehensive tests for phase1_rulebook.IronswornRulebook.
+Comprehensive tests for game.rulebook.IronswornRulebook.
 
 Test categories:
 ----------------

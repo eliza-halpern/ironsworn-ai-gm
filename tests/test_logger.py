@@ -1,5 +1,5 @@
 """
-Unit tests for phase1_logger.JSONLInteractionLogger.
+Unit tests for agent.logger.JSONLInteractionLogger.
 
 Test categories:
 ----------------

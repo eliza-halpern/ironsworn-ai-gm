@@ -1,5 +1,5 @@
 """
-Unit tests for phase1_mechanics.IronswornMechanics.
+Unit tests for game.mechanics.IronswornMechanics.
 
 Test categories:
 ----------------

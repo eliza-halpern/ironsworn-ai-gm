@@ -6,8 +6,6 @@ Test categories:
 Tier 1: Reactive Triggers
   - trigger_suffer_move: endure_harm (strong hit, weak hit, miss, chain to face_death)
   - trigger_suffer_move: endure_stress (strong hit, weak hit, miss, chain to face_desolation)
-  - add_miss_consequences: combat misses add health damage
-  - add_miss_consequences: non-combat misses unchanged
   - process_suffer_chain: chains execute correctly
   - process_suffer_chain: max_depth prevents infinite loops
 
@@ -59,10 +57,7 @@ from agent.gm import IronswornGMAgent
 from agent.graph import (
     trigger_suffer_move,
     process_suffer_chain,
-    add_miss_consequences,
     handle_progress_effects,
-    HARM_ON_MISS,
-    STRESS_ON_MISS,
     SUFFER_MOVE_STATS,
     FORSAKE_VOW_SPIRIT_COST,
 )
@@ -92,43 +87,6 @@ def _make_result(outcome=OutcomeType.FAILURE, resource_updates=None):
 # =====================================================================
 # Tier 1: Reactive Triggers (endure_harm, endure_stress)
 # =====================================================================
-
-
-class TestAddMissConsequences(unittest.TestCase):
-    def test_strike_miss_adds_health_damage(self):
-        result = _make_result(OutcomeType.FAILURE, {"momentum": -1})
-        add_miss_consequences("strike", result)
-        self.assertEqual(result.resource_updates["health"], -1)
-
-    def test_clash_miss_adds_health_damage(self):
-        result = _make_result(OutcomeType.FAILURE, {"momentum": -1})
-        add_miss_consequences("clash", result)
-        self.assertEqual(result.resource_updates["health"], -2)
-
-    def test_battle_miss_adds_health_damage(self):
-        result = _make_result(OutcomeType.FAILURE, {"momentum": -1})
-        add_miss_consequences("battle", result)
-        self.assertEqual(result.resource_updates["health"], -2)
-
-    def test_compel_miss_adds_spirit_damage(self):
-        result = _make_result(OutcomeType.FAILURE, {"momentum": -1})
-        add_miss_consequences("compel", result)
-        self.assertEqual(result.resource_updates["spirit"], -1)
-
-    def test_strong_hit_no_damage(self):
-        result = _make_result(OutcomeType.SUCCESS, {"momentum": 2})
-        add_miss_consequences("strike", result)
-        self.assertNotIn("health", result.resource_updates)
-
-    def test_non_combat_move_no_damage(self):
-        result = _make_result(OutcomeType.FAILURE, {"momentum": -1})
-        add_miss_consequences("gather_information", result)
-        self.assertNotIn("health", result.resource_updates)
-
-    def test_partial_no_damage(self):
-        result = _make_result(OutcomeType.PARTIAL, {})
-        add_miss_consequences("strike", result)
-        self.assertNotIn("health", result.resource_updates)
 
 
 class TestEndureHarm(unittest.TestCase):
@@ -478,7 +436,7 @@ class TestProcessSufferChain(unittest.TestCase):
             call_count[0] += 1
             return [f"   msg {call_count[0]}"], "face_death"  # Always chain
 
-        with patch("phase1_graph.trigger_suffer_move", side_effect=always_chains):
+        with patch("agent.graph.trigger_suffer_move", side_effect=always_chains):
             msgs = process_suffer_chain("endure_harm", self.state, self.mechanics, max_depth=3)
 
         self.assertEqual(call_count[0], 3)  # Stopped at max_depth
