@@ -1,0 +1,138 @@
+# Second System: What Blades in the Dark Breaks
+
+An attempt to express *Blades in the Dark* in the Rule IR, run **before** building the ingestion
+pipeline. Nine walls found: two are shape assumptions baked into the format, one is a latent
+correctness bug that affects Ironsworn too, and six are additive gaps.
+
+> This work is based on *Blades in the Dark*, product of One Seven Design, developed and authored by
+> John Harper, and licensed for our use under the Creative Commons Attribution 3.0 Unported license.
+
+## Why this ran before Phase 3
+
+[Phase 4 §4.1](06-phase-4-unknown-systems.md#41-do-the-second-system-early) recommended a second
+system at the end of Phase 1, and the reason is sharper in hindsight than when it was written:
+
+**An extractor's failures and a format's inadequacies look identical.** If the ingester had been
+built first and produced unusable IR for a new system, there would be no way to tell whether the
+model misread the book or the schema could not hold the rule. Hand-authoring separates them —
+a person who has read the page and still cannot encode it has found a format problem.
+
+The corollary is that scoring extraction against *Ironsworn* proves less than it appears. The format
+was fitted to Ironsworn; a high score there is partly self-fulfilling.
+
+## Why Blades
+
+Chosen for maximum structural distance, not popularity:
+
+| Ironsworn | Blades |
+|---|---|
+| 1d6 + stat vs 2d10 | pool of Nd6, read the single highest |
+| outcome from score vs challenge | outcome from one die face |
+| match = both challenge dice equal | critical = **two or more 6s in the pool** |
+| three tiers, one axis | three tiers **× three positions** |
+| tracks: uniformly 10 boxes × 4 ticks | clocks: 4, 6 or 8 segments, chosen per clock |
+| resources drain toward 0 | stress **fills** toward 9, then triggers trauma |
+
+---
+
+## The two shape assumptions
+
+These are not missing features. They are places where the format assumed something true of
+Ironsworn and false in general.
+
+### W1 · Outcomes are keyed by tier alone
+
+`Move.outcomes` is `Dict[tier, Outcome]`, and the runner does `outcomes[tier]`. That encodes
+**outcome = f(tier)**.
+
+Blades is **outcome = f(tier, position)**. The same 4/5 result means something different at
+controlled, risky and desperate — the tier decides *whether* you succeed, position decides *what it
+costs*. Nine outcome cells, not three.
+
+The format accepts a key like `"partial@risky"` only because the dict key is an unvalidated string;
+nothing selects on it, so the runner would look up `outcomes["weak_hit"]` and find nothing.
+
+This is the deepest finding, and it generalises past Blades — Fate resolves on a *shift count*, and
+many systems have a degrees-of-success axis orthogonal to success itself.
+
+**Fix:** outcome selection becomes a small ordered list of `when` rules over the full resolution
+context rather than a dict lookup on one key. Ironsworn's three outcomes become three rules that
+test `tier`; Blades' nine test `tier` and `position`. No change to any existing Ironsworn data.
+
+### W2 · Dice are reduced to a scalar before anything can inspect them
+
+`_substitute_dice` replaces `3d6L2` with its total before evaluation, so tier and modifier
+expressions see only `score`. Individual die faces are recorded on the `Roll` object but never
+reach the sandbox.
+
+Blades' critical is "two or more 6s in the pool" — a predicate over the dice *multiset*, not over
+their total. It cannot be written at all.
+
+Ironsworn's match rule hid this: `c[0] == c[1]` works because the challenge dice happen to be
+exposed as separate expressions. That was luck, not design.
+
+**Fix:** expose the rolled dice to expressions as a list, plus a `count_matching(dice, face)`
+helper. Ironsworn's match could then also be written as `count_matching(challenge, max(challenge)) >= 2`,
+though there is no reason to change it.
+
+---
+
+## The latent bug
+
+### W3 · Dice substitution is eager, so a conditional rolls every branch
+
+```
+"2d6H1 if pool <= 0 else 3d6L2"   with pool = 0
+   → evaluates correctly, but rolls BOTH groups: ['2d6H1', '3d6L2']
+```
+
+Substitution happens before evaluation, so every dice token in the string is rolled whether its
+branch is taken or not. The unused roll still consumes RNG.
+
+This is not a Blades-specific problem. **It silently breaks seeded replay** — the harness's core
+guarantee — for any system whose resolution branches on state. Ironsworn has no such expression
+today, which is the only reason it has not bitten.
+
+**Fix:** make substitution lazy, or evaluate the condition first and substitute only the taken
+branch.
+
+---
+
+## The six additive gaps
+
+Straightforward, no design tension:
+
+| # | Gap | Needed for |
+|---|---|---|
+| W4 | Dice count cannot be a variable — `pool d6` is a syntax error | Blades pools sized by action rating |
+| W5 | No keep-highest-N notation; only drop-N (`3d6L2` fakes it for fixed N) | any dice-pool system |
+| W6 | Track size is a system constant (`TrackConfig.boxes`) | Blades clocks pick 4/6/8 per clock |
+| W7 | Resources have `on_underflow_move` but no overflow hook | stress filling to 9 → trauma |
+| W8 | No way to declare an axis like position/effect as sheet state | setting position before a roll |
+| W9 | Zero-dice rule (roll 2, take lowest, crit suppressed) needs W3 + W4 | Blades' zero-pool case |
+
+---
+
+## Verdict
+
+**The format survives, with modifications.** Two shape assumptions to relax, one bug to fix, six
+gaps to fill. Nothing here suggests starting over — the effect vocabulary, the sheet schema, the
+provenance model and the layering all hold up unchanged, and the Ironsworn IR needs no edits.
+
+That is roughly the best realistic outcome for a first contact with a mechanically distant system.
+Had it been twenty walls with the effect model among them, the answer would have been that the
+format was over-fitted and needed rethinking.
+
+**Doing this before the ingester was the right call.** W1 in particular would have been discovered
+as "the extractor keeps producing outcomes we can't execute", which is a much more expensive thing
+to diagnose than a person reading the page and finding they cannot write it down.
+
+## Order of work
+
+1. **W3** first — it is a correctness bug in the existing engine, independent of Blades.
+2. **W2** — dice visibility. Unblocks Blades' critical rule and is small.
+3. **W1** — outcome selection rules. The largest change; Ironsworn data unaffected.
+4. **W4, W5** — variable pools and keep-highest. Mechanical.
+5. **W6, W7, W8** — per-track sizing, overflow hooks, declared axes.
+6. Then encode Blades properly and run it end to end with **zero Python changes**, which is the
+   actual exit criterion from [Phase 4 §4.1](06-phase-4-unknown-systems.md#41-do-the-second-system-early).

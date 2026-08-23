@@ -122,6 +122,9 @@ and nothing to score against.
 - **[rules-conformance-audit.md](rules-conformance-audit.md)** — the engine checked rule by rule
   against the official SRD. 18 bugs, 6 house rules, and the correct fix order. This is the
   specification the refactor works from, and the seed of the golden Rule IR. **Start here.**
+- **[second-system-findings.md](second-system-findings.md)** — an attempt to encode *Blades in the
+  Dark* in the format, run before building the ingester. Nine walls: two shape assumptions, one
+  latent bug that breaks seeded replay, six additive gaps. The format survives with modifications.
 - **[simplifications.md](simplifications.md)** — twelve structural redundancies the current design
   hides, with measurements: one fact stated in eleven places, three overlapping serialization
   mechanisms, a 43KB prompt that is a hand-written serialization of the IR. Mostly consequences of
