@@ -155,6 +155,35 @@ Face Danger weak hit (SRD:921), Secure an Advantage strong hit (SRD:955), Enter 
 
 ---
 
+### D-022 · The golden IR is the ground truth, not the old Python engine · `settled`
+
+- **The experiment** — compare the hand-authored `ironsworn.canonical.ruleir.json` against the IR an
+  LLM extracts from the Ironsworn PDF. Two encodings of one rulebook, in one format, run by one
+  engine.
+- **Not the experiment** — comparing the old Python engine against the IR engine. That is a port
+  check, and a weak one.
+- **Why the distinction matters.** Three consequences follow, and all three simplify the work:
+
+  1. **The old engine has no role as an oracle.** Reading the SRD against it found
+     [18 places where it was wrong](rules-conformance-audit.md), including momentum paid by outcome
+     tier, initiative never tracked, and harm roughly 3x too low. A control group that misreads the
+     book in eighteen places cannot certify anything. The rulebook is the authority.
+  2. **Phase 2 gets much simpler.** Both sides of the diff are the same schema, so there is no
+     adapter between two state models, no mapping between two outcome vocabularies, and a structural
+     diff is meaningful because both sides have the same shape. Behavioural replay runs the *same*
+     engine twice with different IRs loaded, which means any divergence is attributable to the data
+     rather than to the runtime — a strictly stronger claim than comparing two implementations,
+     where a difference could always be a bug in either.
+  3. **The comparator is calibrated by mutation testing, not by a second implementation.** Corrupt
+     the golden IR in known ways and confirm each corruption is caught.
+
+- **What the old engine was actually for** — source material. The hand-authored IR was drafted from
+  it and then corrected against the SRD move by move. That job is done. It survives only until
+  `app.py` is cut over to `agent/turn.py`, and then it is deleted; the earlier plan to keep it alive
+  through Phase 2 calibration was based on the mistaken framing.
+
+---
+
 ## Settled — house rules removed
 
 These were deliberate departures from the book, added to make play work with an LLM at the table.

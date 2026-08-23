@@ -2,22 +2,27 @@
 
 **Goal.** Given a rulebook PDF as the only input, agentically reconstruct a playable RPG system.
 
-**Method.** The hardcoded Ironsworn engine in this repo is the *control group*. If the ingestion
-pipeline, reading the Ironsworn rulebook, produces the same rule structures the engine already
-encodes by hand, the pipeline is provably correct. Then point it at a book nobody has hardcoded.
+**Method.** Author Ironsworn by hand in a universal rule format, from the rulebook. Then have an
+LLM extract the *same* book into the *same* format. Diff the two. If the pipeline reproduces what a
+careful human encoding produced, it works — and then you point it at a book nobody has encoded.
 
-This is differential testing against a reference implementation — the same technique used to
-validate a compiler against a known-good one. The framing carries all the way through:
+Both sides are instances of one schema, executed by one engine. That is what makes the comparison
+meaningful: it is not "old implementation vs new implementation", it is two encodings of the same
+rules in a form built to be compared.
 
 ```
-rulebook.pdf  ──frontend──►  Rule IR  ──backend──►  playable engine
-  (source)      (ingestion)  (rule graph)  (generic runtime)
+                    ┌──────────────► hand-authored Rule IR ──┐
+Ironsworn rulebook ─┤        (a person reads the book)       ├─► diff ─► score
+                    └──────────────► extracted Rule IR ──────┘
+                             (the pipeline reads the book)
 
-                    ▲
-                    │ diff
-                    ▼
-              golden Rule IR   ← lifted from today's hardcoded engine
+                 both run on the same generic engine
 ```
+
+The hardcoded Python engine that started this repo is **not** the control group. It was the source
+material the hand-authored IR was drafted from — and reading the SRD against it found
+[18 places where it was wrong](rules-conformance-audit.md), so it could never have served as ground
+truth. The rulebook is the authority; the hand-authored IR is the record of what it says.
 
 ---
 

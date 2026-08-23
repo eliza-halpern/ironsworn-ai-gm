@@ -268,11 +268,11 @@ what the interface layer in [`core/architecture.py`](../../core/architecture.py)
 it means `graph.py` and `app.py` need no changes to run on IR — they talk to interfaces, not
 implementations.
 
-**The hardcoded engine is retired, not preserved.** It stays alive through Phase 2 calibration,
-because that is what proves the port faithful. Once the harness reports agreement — minus the
-recorded corrections — the Python rule logic in `gm.py`, `graph.py`, `mechanics.py` and
-`core/models.py` is deleted. Maintaining two implementations of Ironsworn past that point buys
-nothing; the golden IR plus the corpus *is* the reference from then on.
+**The hardcoded engine is retired, not preserved.** It was the source material the IR was drafted
+from, and once the IR is authored and checked against the SRD that job is finished — see
+[D-022](decisions.md). It is *not* needed for Phase 2, which diffs two IRs rather than two
+implementations. It survives only until `app.py` is cut over to `agent/turn.py`, and then the rule
+logic in `gm.py`, `graph.py`, `mechanics.py` and `core/models.py` is deleted.
 
 This phase is also where the rule corrections land. The port is not a transcription of today's
 Python — it is an encoding of [what the book actually says](rules-conformance-audit.md), verified

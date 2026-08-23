@@ -1,15 +1,22 @@
 # Phase 2: The Equivalence Harness
 
-**Goal.** A tool that takes two rule representations and reports, per rule, whether they agree —
-with a score meaningful enough to gate Phase 3.
+**Goal.** A tool that takes two Rule IRs and reports, per rule, whether they agree — with a score
+meaningful enough to gate Phase 3.
+
+**Both sides are the same format.** The comparison is hand-authored `ironsworn.canonical.ruleir.json`
+against the IR an extractor produces from the same book. Not old-implementation-vs-new: two
+encodings of one rulebook, in a schema designed for diffing, executed by one engine. That removes an
+entire class of difficulty — there is no adapter between two state models, no mapping between two
+outcome vocabularies, and a structural diff is genuinely meaningful because both sides have the same
+shape.
 
 **Why it is its own phase.** The comparator is the instrument the entire project is measured with.
-Building it while also building the ingester means debugging two unknowns at once. Built now, it
-has a known-good input pair to calibrate against: hardcoded Ironsworn versus IR Ironsworn. With the
-audit's corrections held aside, that pair must score 100%; with them applied, it must diverge at
-exactly the corrected rules and nowhere else. A harness that cannot account for its own reference
-implementation to the turn is broken, and that is worth discovering before an extractor is in the
-picture.
+Building it while also building the ingester means debugging two unknowns at once.
+
+It also needs calibrating before an extractor exists, and the way to do that is **mutation testing**
+rather than a second implementation: take the golden IR, corrupt it in known ways, and confirm the
+harness catches each corruption. A comparator that cannot detect a flipped tier boundary or a
+dropped `choose` option will happily report a broken extraction as clean.
 
 ---
 
@@ -46,16 +53,20 @@ Structural output is a **diagnostic**: it says *which rule* diverged and *how*. 
 
 ### Behavioural comparator — the gate
 
-Replays the Phase 0 corpus through both engines and diffs the state trajectory.
+Replays the corpus through **one engine loaded with each IR in turn**, and diffs the trajectories.
 
 ```
 for each recorded turn:
-    seed both RNGs identically
-    pin both classifiers to the recorded move_id
-    step engine A (hardcoded)  → state_A, rolls_A, effects_A
-    step engine B (IR-driven)  → state_B, rolls_B, effects_B
+    seed both runs identically
+    pin both to the recorded move_id
+    run turn with golden IR     → state_A, rolls_A, effect log A
+    run turn with extracted IR  → state_B, rolls_B, effect log B
     assert state_A == state_B
 ```
+
+Because it is the same engine both times, any divergence is attributable to the IR rather than to
+the runtime. That is a much stronger claim than comparing two implementations, where a difference
+could always be a bug in either one.
 
 Compared after every turn: all resources, conditions, every progress track's tick count, momentum,
 XP, companion health, and the ordered list of effects applied. Divergence is reported with the turn
@@ -114,23 +125,35 @@ misread footnote from a misread core loop.
 
 ## 2.3 Calibration
 
-Before the harness is trusted, run it on inputs whose answer is known:
+The harness has to be trusted before its score means anything, and there is no second
+implementation to check it against — nor should there be. Calibrate on inputs whose answer is known:
 
 | Run | Expected |
 |---|---|
-| hardcoded vs IR Ironsworn, corrections excluded | 100% both comparators. Anything less is a harness or port bug. |
-| hardcoded vs IR Ironsworn, corrections included | Divergence at exactly the audit's Class A–C entries, each attributable to one SRD citation. |
-| canonical vs canonical + house overlay | Divergence at exactly the 6 known house rules, nowhere else. |
-| canonical vs deliberately corrupted IR | Mutation testing — see below. |
+| golden IR vs itself | 100% on both comparators. A comparator that cannot match a file to itself is broken. |
+| golden IR vs a re-serialised copy | 100%. Proves normalisation ignores key order and formatting. |
+| golden IR vs a corrupted copy | Every injected mutation detected. |
+| golden IR vs an equivalent re-encoding | Structural `equivalent`, behavioural 100%. |
 
-The second run is the one that validates the decontamination from
-[Phase 1](02-phase-1-rule-ir.md#12-layering-how-the-oracle-gets-decontaminated). If it reports
-divergences beyond the six, house rules are still leaking into the canonical layer.
+**Mutation testing is how the harness earns trust.** Programmatically corrupt the golden IR — flip a
+tier boundary, change an effect's sign, drop a `choose` option, swap two stats, delete a
+precondition, retarget an `invoke_move` — and confirm each corruption is caught. A mutation that
+survives is a blind spot, and it is far better to find it here than to have Phase 3 report a falsely
+clean 98%.
 
-**Mutation testing** is how the harness earns trust. Programmatically corrupt the golden IR —
-flip a tier boundary, change an effect's sign, drop a `choose` option, swap two stats — and confirm
-the harness catches each one. A mutation that survives is a blind spot, and it is far better to
-find it here than to have Phase 3 report a falsely clean 98%.
+The mutation set should be drawn from the failure modes actually observed while authoring the IR by
+hand, because those are the mistakes a machine will make too. From this project so far: an outcome
+left with text but no effects, a value transcribed one point off, a conditional branch omitted
+entirely, a `choose` collapsed to its first option. All four were real
+([D-020](decisions.md), and the Turn the Tide and Companion Endure Harm findings), and all four are
+exactly what an extractor will do.
+
+**The equivalent-re-encoding run is the one worth investing in**, because it decides whether the
+Phase 3 number is trustworthy. Re-encode five or six moves deliberately differently — a `choose`
+with two options versus two alternative outcome branches, an `invoke_move` inlined into its caller,
+effects reordered where order does not matter — and confirm the comparator reports `equivalent`
+rather than `divergent`. A comparator that demands one spelling will fail correct extractions and
+make the pipeline look worse than it is.
 
 ---
 
