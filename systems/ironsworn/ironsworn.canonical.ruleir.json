@@ -1,0 +1,387 @@
+{
+  "ir_version": "0.1",
+  "id": "ironsworn",
+  "name": "Ironsworn",
+  "layer": "canonical",
+  "source": {
+    "title": "Ironsworn",
+    "author": "Shawn Tomkin",
+    "url": "https://www.ironswornrpg.com",
+    "srd": "https://tedtschopp.github.io/Ironsworn-SRD/",
+    "license": "CC BY 4.0",
+    "attribution": "This work is based on Ironsworn (found at www.ironswornrpg.com), created by Shawn Tomkin, and licensed for our use under the Creative Commons Attribution 4.0 International License https://creativecommons.org/licenses/by/4.0/."
+  },
+  "sheet": {
+    "stats": [
+      {
+        "id": "edge",
+        "name": "Edge",
+        "min": 1,
+        "max": 4,
+        "default": 1,
+        "domain": "Quickness, agility, and prowess in ranged combat."
+      },
+      {
+        "id": "heart",
+        "name": "Heart",
+        "min": 1,
+        "max": 4,
+        "default": 1,
+        "domain": "Courage, willpower, empathy, sociability, and loyalty."
+      },
+      {
+        "id": "iron",
+        "name": "Iron",
+        "min": 1,
+        "max": 4,
+        "default": 1,
+        "domain": "Physical strength, endurance, aggressiveness, and prowess in close combat."
+      },
+      {
+        "id": "shadow",
+        "name": "Shadow",
+        "min": 1,
+        "max": 4,
+        "default": 1,
+        "domain": "Sneakiness, deceptiveness, and cunning."
+      },
+      {
+        "id": "wits",
+        "name": "Wits",
+        "min": 1,
+        "max": 4,
+        "default": 1,
+        "domain": "Expertise, knowledge, and observation."
+      }
+    ],
+    "resources": [
+      {
+        "id": "health",
+        "name": "Health",
+        "min": 0,
+        "max": 5,
+        "default": 5
+      },
+      {
+        "id": "spirit",
+        "name": "Spirit",
+        "min": 0,
+        "max": 5,
+        "default": 5
+      },
+      {
+        "id": "supply",
+        "name": "Supply",
+        "min": 0,
+        "max": 5,
+        "default": 5
+      },
+      {
+        "id": "momentum",
+        "name": "Momentum",
+        "min": -6,
+        "max": 10,
+        "default": 2,
+        "max_expr": "10 - count(conditions)",
+        "reset": 2,
+        "reset_expr": "2 if count(conditions) == 0 else (1 if count(conditions) == 1 else 0)",
+        "on_underflow_move": "face_a_setback"
+      }
+    ],
+    "conditions": [
+      {
+        "id": "wounded",
+        "name": "Wounded",
+        "escalates_to": "maimed",
+        "on_resource_zero": "health"
+      },
+      {
+        "id": "maimed",
+        "name": "Maimed"
+      },
+      {
+        "id": "shaken",
+        "name": "Shaken",
+        "escalates_to": "corrupted",
+        "on_resource_zero": "spirit"
+      },
+      {
+        "id": "corrupted",
+        "name": "Corrupted"
+      },
+      {
+        "id": "unprepared",
+        "name": "Unprepared",
+        "on_resource_zero": "supply"
+      },
+      {
+        "id": "encumbered",
+        "name": "Encumbered"
+      },
+      {
+        "id": "cursed",
+        "name": "Cursed"
+      },
+      {
+        "id": "tormented",
+        "name": "Tormented"
+      }
+    ],
+    "tracks": {
+      "boxes": 10,
+      "ticks_per_box": 4,
+      "ranks": [
+        {
+          "id": "troublesome",
+          "ticks_per_mark": 12,
+          "xp": 1,
+          "harm_inflicted": 1
+        },
+        {
+          "id": "dangerous",
+          "ticks_per_mark": 8,
+          "xp": 2,
+          "harm_inflicted": 2
+        },
+        {
+          "id": "formidable",
+          "ticks_per_mark": 4,
+          "xp": 3,
+          "harm_inflicted": 3
+        },
+        {
+          "id": "extreme",
+          "ticks_per_mark": 2,
+          "xp": 4,
+          "harm_inflicted": 4
+        },
+        {
+          "id": "epic",
+          "ticks_per_mark": 1,
+          "xp": 5,
+          "harm_inflicted": 5
+        }
+      ]
+    },
+    "flags": {
+      "initiative": false,
+      "weapon": "deadly"
+    }
+  },
+  "resolution": [
+    {
+      "id": "action_roll",
+      "score": "min(10, 1d6 + stat + adds)",
+      "challenge": [
+        "1d10",
+        "1d10"
+      ],
+      "tiers": [
+        {
+          "id": "strong_hit",
+          "name": "Strong Hit",
+          "when": "score > c[0] and score > c[1]"
+        },
+        {
+          "id": "weak_hit",
+          "name": "Weak Hit",
+          "when": "score > c[0] or score > c[1]"
+        },
+        {
+          "id": "miss",
+          "name": "Miss",
+          "when": "True"
+        }
+      ],
+      "modifiers": [
+        {
+          "id": "match",
+          "when": "c[0] == c[1]",
+          "promotes": {},
+          "cue": "Match on the challenge dice: introduce a twist, complication, or new danger."
+        }
+      ],
+      "allow_momentum_burn": true,
+      "negative_momentum_cancels_die": true
+    },
+    {
+      "id": "progress_roll",
+      "score": "progress",
+      "challenge": [
+        "1d10",
+        "1d10"
+      ],
+      "tiers": [
+        {
+          "id": "strong_hit",
+          "name": "Strong Hit",
+          "when": "score > c[0] and score > c[1]"
+        },
+        {
+          "id": "weak_hit",
+          "name": "Weak Hit",
+          "when": "score > c[0] or score > c[1]"
+        },
+        {
+          "id": "miss",
+          "name": "Miss",
+          "when": "True"
+        }
+      ],
+      "modifiers": [
+        {
+          "id": "match",
+          "when": "c[0] == c[1]",
+          "promotes": {},
+          "cue": "Match on a progress roll: a surprising twist or unusual complication."
+        }
+      ],
+      "allow_momentum_burn": false,
+      "negative_momentum_cancels_die": false
+    }
+  ],
+  "tables": [
+    {
+      "id": "pay_the_price",
+      "name": "Pay the Price",
+      "dice": "1d100",
+      "rows": [
+        {
+          "min": 1,
+          "max": 2,
+          "text": "Roll again and apply that result but make it worse. If you roll this result yet again, think of something dreadful that changes the course of your quest ([Ask the Oracle](datasworn:move:classic/fate/ask_the_oracle) if unsure) and make it happen.",
+          "effects": [
+            {
+              "op": "roll_table",
+              "table": "pay_the_price"
+            }
+          ]
+        },
+        {
+          "min": 3,
+          "max": 5,
+          "text": "A person or community you trusted loses faith in you, or acts against you.",
+          "effects": []
+        },
+        {
+          "min": 6,
+          "max": 9,
+          "text": "A person or community you care about is exposed to danger.",
+          "effects": []
+        },
+        {
+          "min": 10,
+          "max": 16,
+          "text": "You are separated from something or someone.",
+          "effects": []
+        },
+        {
+          "min": 17,
+          "max": 23,
+          "text": "Your action has an unintended effect.",
+          "effects": []
+        },
+        {
+          "min": 24,
+          "max": 32,
+          "text": "Something of value is lost or destroyed.",
+          "effects": []
+        },
+        {
+          "min": 33,
+          "max": 41,
+          "text": "The current situation worsens.",
+          "effects": []
+        },
+        {
+          "min": 42,
+          "max": 50,
+          "text": "A new danger or foe is revealed.",
+          "effects": []
+        },
+        {
+          "min": 51,
+          "max": 59,
+          "text": "It causes a delay or puts you at a disadvantage.",
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": -1
+            }
+          ]
+        },
+        {
+          "min": 60,
+          "max": 68,
+          "text": "It is harmful.",
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "endure_harm",
+              "args": {
+                "value": 1
+              }
+            }
+          ]
+        },
+        {
+          "min": 69,
+          "max": 76,
+          "text": "It is stressful.",
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "endure_stress",
+              "args": {
+                "value": 1
+              }
+            }
+          ]
+        },
+        {
+          "min": 77,
+          "max": 85,
+          "text": "A surprising development complicates your quest.",
+          "effects": []
+        },
+        {
+          "min": 86,
+          "max": 90,
+          "text": "It wastes resources.",
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "supply",
+              "value": -1
+            }
+          ]
+        },
+        {
+          "min": 91,
+          "max": 94,
+          "text": "It forces you to act against your best intentions.",
+          "effects": []
+        },
+        {
+          "min": 95,
+          "max": 98,
+          "text": "A friend, companion, or ally is put in harm’s way (or you are, if alone).",
+          "effects": []
+        },
+        {
+          "min": 99,
+          "max": 100,
+          "text": "Roll twice more on this table. Both results occur. If they are the same result, make it worse.",
+          "effects": []
+        }
+      ],
+      "provenance": {
+        "method": "datasworn",
+        "source": "SRD:1876",
+        "confidence": 1.0
+      }
+    }
+  ],
+  "moves": []
+}

@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from ruleir.expr import ExpressionEvaluator
 from ruleir.schema import ResourceDef, RuleIR, SheetSchema
 
-__all__ = ["ProgressTrack", "Grant", "Sheet", "SheetError"]
+__all__ = ["ProgressTrack", "Grant", "Asset", "Sheet", "SheetError"]
 
 
 class SheetError(ValueError):
@@ -69,6 +69,28 @@ class ProgressTrack:
 
 
 @dataclass
+class Asset:
+    """
+    A character asset: companion, path, combat talent, or ritual (SRD:578).
+
+    Companions carry their own health track and can suffer harm, which is what
+    the Companion Endure Harm move acts on. Other asset types leave *health*
+    as None.
+    """
+
+    name: str
+    category: str = "path"
+    abilities: List[str] = field(default_factory=list)
+    health: Optional[int] = None
+    max_health: int = 5
+    move_bonuses: Dict[str, int] = field(default_factory=dict)
+
+    @property
+    def is_companion(self) -> bool:
+        return self.health is not None
+
+
+@dataclass
 class Grant:
     """A fleeting bonus awaiting a later move (SRD:955, SRD:1414)."""
 
@@ -102,6 +124,7 @@ class Sheet:
         self.flags: Dict[str, Any] = dict(schema.flags)
         self.tracks: Dict[str, Dict[str, ProgressTrack]] = {}
         self.grants: List[Grant] = []
+        self.assets: List[Asset] = []
         self.xp_earned: int = 0
         self.xp_spent: int = 0
 
@@ -282,6 +305,29 @@ class Sheet:
     def tracks_of(self, track_type: str) -> Dict[str, ProgressTrack]:
         return dict(self.tracks.get(track_type, {}))
 
+    # ── assets and companions ───────────────────────────────────────
+
+    def add_asset(self, asset: Asset) -> Asset:
+        self.assets.append(asset)
+        return asset
+
+    def get_companion(self, name: Optional[str] = None) -> Optional[Asset]:
+        for asset in self.assets:
+            if asset.is_companion and (name is None or asset.name.lower() == name.lower()):
+                return asset
+        return None
+
+    def adjust_companion_health(self, name: str, delta: int) -> Optional[int]:
+        companion = self.get_companion(name)
+        if companion is None:
+            return None
+        companion.health = max(0, min(companion.max_health, (companion.health or 0) + delta))
+        return companion.health
+
+    def asset_bonus(self, move_id: str) -> int:
+        """Total adds this character's assets contribute to *move_id*."""
+        return sum(a.move_bonuses.get(move_id, 0) for a in self.assets)
+
     # ── grants ──────────────────────────────────────────────────────
 
     def add_grant(self, grant: Grant) -> None:
@@ -334,6 +380,12 @@ class Sheet:
                  "uses_left": g.uses_left}
                 for g in self.grants
             ],
+            "assets": [
+                {"name": a.name, "category": a.category, "abilities": list(a.abilities),
+                 "health": a.health, "max_health": a.max_health,
+                 "move_bonuses": dict(a.move_bonuses)}
+                for a in self.assets
+            ],
         }
 
     @classmethod
@@ -355,6 +407,7 @@ class Sheet:
                     meta=td.get("meta", {}),
                 )
         sheet.grants = [Grant(**g) for g in data.get("grants", [])]
+        sheet.assets = [Asset(**a) for a in data.get("assets", [])]
         return sheet
 
     @classmethod

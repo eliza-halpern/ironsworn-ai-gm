@@ -162,22 +162,22 @@ already have the teeth they were added to supply. Keep them behind a flag and me
 
 ## Open — still to decide
 
-### O-001 · How does the engine know the character is armed? · `open`
+### D-018 · Weapon class is a character property, not inventory · `settled`
 
-D-008 requires distinguishing a deadly weapon from an improvised one, and there is no equipment
-model. `Asset` ([`core/models.py:51-57`](../../core/models.py#L51)) has no weapon concept, and
-Ironsworn has no formal inventory — gear is fictional, governed by supply.
-
-Options:
-
-1. **A `weapon` field on the sheet** — `deadly` / `simple` / `unarmed`, set at creation, changed
-   narratively. Simple; needs the narrative layer to keep it current.
-2. **Ask the player at each Strike** — accurate, tedious, and a `choose` prompt on every attack.
-3. **Infer from fiction** — the LLM reads the scene. Fits Ironsworn's gear philosophy; nondeterministic,
-   which makes it awkward for the replay harness.
-
-Leaning toward (1) with (3) as a narrative override, since the harness needs a deterministic default.
-Not yet decided.
+- **Book** — SRD:396: you are "armed and armored as appropriate to your vision
+  for your character." A deadly weapon (sword, axe, spear, bow) inflicts 2 harm; unarmed or a
+  simple/improvised weapon (shield, stick, club, staff, rock) inflicts 1. The same section is
+  explicit that Ironsworn does not track inventory — supply is the abstraction, and mundane gear
+  is "not to fuss over."
+- **Engine** — no equipment model at all; harm was a flat 1.
+- **IR** — a `weapon` flag on the sheet: `deadly` / `simple` / `unarmed`, defaulting to `deadly`.
+- **Why** — this was filed as open question O-001, on the assumption an equipment system might be
+  needed. Reading SRD:396 settles it: the book treats armament as a character-vision property
+  rather than as gear, so a sheet flag is the *faithful* encoding, not a shortcut. It is also
+  deterministic, which the replay harness needs — inferring armament from the fiction each turn
+  would make transcripts unreproducible.
+- **Narrative override** — the GM layer may set the flag when the fiction demands it (disarmed,
+  picking up a fallen axe). The flag remains the single source of truth for harm.
 
 ### O-002 · Who sets foe and vow rank? · `open`
 
