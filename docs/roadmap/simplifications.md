@@ -168,20 +168,46 @@ map Ironsworn / PbtA / d20 onto each other. But the engine should branch on IR t
 
 ## What this adds up to
 
+Measured, not estimated:
+
 | Module | Lines | Fate |
 |---|---:|---|
 | `core/models.py` | 144 | replaced by `SheetSchema` + `Sheet` |
 | `game/state.py` | 283 | 12 of 16 methods are `Sheet` plumbing |
 | `game/mechanics.py` | 355 | replaced by `ResolutionEngine` (§6) |
 | `game/rulebook.py` | 258 | replaced by the IR (§8) |
-| `agent/graph.py` rule logic | ~600 | replaced by effects (§7) |
-| `agent/gm.py` tables + prompt | ~800 | generated from the IR (§1, §2) |
-| **total** | **~2,440** | replaced by ~1,790 lines of `ruleir/` plus data |
+| `agent/graph.py` rule logic | 597 | replaced by effects (§7) |
+| `agent/gm.py` tables + prompt | 274 | generated from the IR (§1, §2) |
+| **Python deleted** | **1,911** | |
 
-The line count is not really the point — a net saving of ~650 lines is unremarkable. What matters is
-that the replacement is **one implementation instead of eleven descriptions**, and that the
-remaining code stops being Ironsworn-specific. The current 7,316 lines encode one game; the
-replacement encodes any game, with Ironsworn as a data file.
+Against that:
+
+| | Lines | Status |
+|---|---:|---|
+| `ruleir/` runtime | 1,791 | already written |
+| `systems/ironsworn/*.json` | 460 today, ~2,000 with 35 moves | mostly still to author |
+
+**The codebase gets bigger, not smaller.** Roughly 1,900 lines of Python out, roughly 3,800 lines of
+Python-plus-JSON in.
+
+That is the intended direction, and a line count is the wrong lens for it. Three things actually
+change:
+
+1. **One implementation instead of eleven descriptions.** The 1,791 lines of `ruleir/` are written
+   once and serve every system; the 1,911 they replace describe Ironsworn specifically, eleven times
+   over (§2).
+2. **The Python stops encoding a game.** What remains is a runtime. Ironsworn becomes a data file,
+   which is what "system-agnostic" has to mean in practice.
+3. **The growth is in the extractable half.** This is the point that matters for the project's
+   actual goal: a pipeline can emit `ironsworn.canonical.ruleir.json`. No pipeline will ever emit
+   `handle_progress_effects`. Every rule that moves from Python into JSON moves from
+   *unreachable by ingestion* to *reachable*, and simultaneously becomes something the Phase 2
+   harness can diff. Lines of JSON are the deliverable, not the cost.
+
+The earlier version of this section claimed a net saving of ~650 lines. That was wrong twice: it
+overstated `gm.py` by ~530 lines (the classification prompt is ~43,000 characters but only 190
+physical lines — very long concatenated lines, and characters were mistaken for lines), and it
+omitted the JSON side of the ledger entirely.
 
 ## Sequencing
 
