@@ -32,7 +32,7 @@
         {
           "min": 36,
           "max": 50,
-          "text": "You are reeling and fighting to stay conscious. If you engage in any vigorous activity before taking a breather, roll on this table again.",
+          "text": "You are reeling and fighting to stay conscious. If you engage in any vigorous activity (such as running or fighting) before taking a breather for a few minutes, roll on this table again (before resolving the other move).",
           "effects": []
         },
         {
@@ -84,7 +84,7 @@
         {
           "min": 51,
           "max": 100,
-          "text": "You are shaken but hold on.",
+          "text": "You persevere.",
           "effects": []
         }
       ],
@@ -179,7 +179,7 @@
               "prompt": "You are at 0 health. Mark a debility, or roll the dice and hope.",
               "options": [
                 {
-                  "label": "Mark wounded (temporary — clear it with Heal or Sojourn).",
+                  "label": "Mark wounded (temporary — clear it with Heal or Sojourn)",
                   "effects": [
                     {
                       "op": "add_condition",
@@ -188,7 +188,16 @@
                   ]
                 },
                 {
-                  "label": "Roll on the harm table.",
+                  "label": "Mark maimed (permanent)",
+                  "effects": [
+                    {
+                      "op": "add_condition",
+                      "condition": "maimed"
+                    }
+                  ]
+                },
+                {
+                  "label": "Roll on the harm table",
                   "effects": [
                     {
                       "op": "roll_table",
@@ -370,12 +379,21 @@
                   "label": "Death desires something of you in exchange for your life. Swear an Iron Vow (formidable or extreme) to complete that quest; you return cursed.",
                   "effects": [
                     {
-                      "op": "add_condition",
-                      "condition": "cursed"
-                    },
-                    {
                       "op": "invoke_move",
-                      "move": "swear_an_iron_vow"
+                      "move": "swear_an_iron_vow",
+                      "on_hit": [
+                        {
+                          "op": "add_condition",
+                          "condition": "cursed"
+                        }
+                      ],
+                      "on_miss": [
+                        {
+                          "op": "set",
+                          "target": "dead",
+                          "value": true
+                        }
+                      ]
                     }
                   ]
                 }
@@ -446,12 +464,21 @@
                   "label": "You see a vision of a dreaded event coming to pass. Swear an Iron Vow (formidable or extreme) to prevent it; you return tormented.",
                   "effects": [
                     {
-                      "op": "add_condition",
-                      "condition": "tormented"
-                    },
-                    {
                       "op": "invoke_move",
-                      "move": "swear_an_iron_vow"
+                      "move": "swear_an_iron_vow",
+                      "on_hit": [
+                        {
+                          "op": "add_condition",
+                          "condition": "tormented"
+                        }
+                      ],
+                      "on_miss": [
+                        {
+                          "op": "set",
+                          "target": "lost",
+                          "value": true
+                        }
+                      ]
                     }
                   ]
                 }
@@ -523,6 +550,12 @@
               "op": "adjust",
               "target": "momentum",
               "value": -1
+            },
+            {
+              "op": "set",
+              "target": "companion_out_of_action",
+              "value": true,
+              "when": "companion_health == 0"
             }
           ]
         }
@@ -563,8 +596,9 @@
         },
         {
           "op": "choose",
-          "when": "unprepared_overflow",
+          "when": "'unprepared' in conditions and amount > 0",
           "prompt": "You are already unprepared. Exchange the additional -supply.",
+          "count": 1,
           "options": [
             {
               "label": "-1 health",

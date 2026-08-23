@@ -240,7 +240,7 @@ class TestNoIronswornAssumptions(BladesCase):
     def test_both_systems_load_side_by_side(self):
         ironsworn = load_system("ironsworn")
         self.assertNotEqual(ironsworn.sheet.stat_ids(), self.ir.sheet.stat_ids())
-        self.assertEqual(len(ironsworn.moves), 35)
+        self.assertEqual(len(ironsworn.moves), 36)
         self.assertEqual(len(self.ir.moves), 4)
 
     def test_determinism(self):

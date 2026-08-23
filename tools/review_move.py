@@ -6,6 +6,11 @@ conditionals, ordering, or anything stated in prose — and three separate
 encoding errors so far were invisible to it. This exists for the slow pass:
 read the whole rule, read the whole encoding, decide.
 
+The SRD entry is always printed in full. An earlier review pass displayed it
+through fixed line ranges, which silently truncated 22 of 35 moves and led to
+several judgements made on partial text — including one move marked clean that
+was not.
+
 Usage:  python -m tools.review_move face_danger
 """
 
@@ -78,8 +83,9 @@ def main(move_id: str) -> int:
     print("=" * 78)
     print(f"  {move.name}   [{move.id}]   {move.provenance.source}  lines {span}")
     print("=" * 78)
-    print("\n--- SRD TEXT " + "-" * 64)
-    print(text.strip())
+    body = text.strip()
+    print(f"\n--- SRD TEXT ({len(body.splitlines())} lines, complete) " + "-" * 40)
+    print(body)
     print("\n--- ENCODED " + "-" * 65)
     print(f"  category      {move.category}")
     print(f"  reactive      {move.reactive}")

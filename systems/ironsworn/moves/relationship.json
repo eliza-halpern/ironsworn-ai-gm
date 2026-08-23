@@ -24,6 +24,15 @@
             "stat": "shadow",
             "text": "Lie or swindle"
           }
+        ],
+        "bonuses": [
+          {
+            "adds": 1,
+            "text": "You share a bond with them",
+            "applies_to": [
+              "heart"
+            ]
+          }
         ]
       },
       "resolution": "action_roll",
@@ -37,13 +46,25 @@
               "value": 1
             },
             {
-              "op": "grant_option",
-              "id": "compelled",
-              "adds": 1,
-              "applies_to": [
-                "gather_information"
-              ],
-              "expires_after": 1
+              "op": "choose",
+              "prompt": "Use this exchange to Gather Information?",
+              "count": 1,
+              "options": [
+                {
+                  "label": "Yes — make that move now, and add +1",
+                  "effects": [
+                    {
+                      "op": "invoke_move",
+                      "move": "gather_information",
+                      "adds": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "No",
+                  "effects": []
+                }
+              ]
             }
           ]
         },
@@ -89,6 +110,12 @@
           {
             "using": "stat",
             "stat": "heart"
+          }
+        ],
+        "bonuses": [
+          {
+            "adds": 1,
+            "text": "You share a bond with them"
           }
         ]
       },
@@ -151,6 +178,12 @@
                       "op": "adjust",
                       "target": "health",
                       "value": 2
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 2,
+                      "scope": "companion"
                     }
                   ]
                 },
@@ -199,6 +232,10 @@
                   ]
                 }
               ]
+            },
+            {
+              "op": "invoke_move",
+              "move": "sojourn_focus"
             }
           ]
         },
@@ -293,6 +330,10 @@
                   ]
                 }
               ]
+            },
+            {
+              "op": "invoke_move",
+              "move": "sojourn_focus"
             }
           ]
         },
@@ -327,6 +368,12 @@
           {
             "using": "stat",
             "stat": "heart"
+          }
+        ],
+        "bonuses": [
+          {
+            "adds": 1,
+            "text": "You share a bond with this community"
           }
         ]
       },
@@ -567,8 +614,16 @@
           "text": "Make note of the bond, mark a tick on your bond progress track, and choose one.",
           "effects": [
             {
+              "op": "create_track",
+              "track_type": "bonds",
+              "name": "Bonds",
+              "default_rank": "troublesome"
+            },
+            {
               "op": "mark_progress",
-              "track_type": "bonds"
+              "track_type": "bonds",
+              "mode": "flat",
+              "ticks": 1
             },
             {
               "op": "choose",
@@ -600,7 +655,41 @@
         },
         "weak_hit": {
           "text": "They ask something more of you first. Envision what it is, do it (or Swear an Iron Vow), and mark the bond. If you decline or fail, Pay the Price.",
-          "effects": []
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "They ask something more of you first.",
+              "count": 1,
+              "options": [
+                {
+                  "label": "Do it (or Swear an Iron Vow), and mark the bond",
+                  "effects": [
+                    {
+                      "op": "create_track",
+                      "track_type": "bonds",
+                      "name": "Bonds",
+                      "default_rank": "troublesome"
+                    },
+                    {
+                      "op": "mark_progress",
+                      "track_type": "bonds",
+                      "mode": "flat",
+                      "ticks": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Decline or fail — Pay the Price",
+                  "effects": [
+                    {
+                      "op": "invoke_move",
+                      "move": "pay_the_price"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
         "miss": {
           "text": "You are refused. Pay the Price.",
@@ -671,11 +760,44 @@
         },
         "weak_hit": {
           "text": "Your bond is fragile and you must prove your loyalty. Envision what they ask of you, and do it (or Swear an Iron Vow). If you decline or fail, clear the bond and Pay the Price.",
-          "effects": []
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "You must prove your loyalty.",
+              "count": 1,
+              "options": [
+                {
+                  "label": "Do it (or Swear an Iron Vow)",
+                  "effects": []
+                },
+                {
+                  "label": "Decline or fail — clear the bond and Pay the Price",
+                  "effects": [
+                    {
+                      "op": "unmark_progress",
+                      "track_type": "bonds",
+                      "mode": "flat",
+                      "ticks": 1
+                    },
+                    {
+                      "op": "invoke_move",
+                      "move": "pay_the_price"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
         "miss": {
           "text": "Clear the bond and Pay the Price.",
           "effects": [
+            {
+              "op": "unmark_progress",
+              "track_type": "bonds",
+              "mode": "flat",
+              "ticks": 1
+            },
             {
               "op": "invoke_move",
               "move": "pay_the_price"
@@ -826,6 +948,144 @@
           1312,
           1329
         ]
+      }
+    },
+    {
+      "id": "sojourn_focus",
+      "name": "Sojourn (focus)",
+      "category": "relationship",
+      "reactive": true,
+      "trigger": {
+        "text": "Focus on one of your chosen recover actions and roll +heart again.",
+        "method": "player_choice",
+        "roll_options": [
+          {
+            "using": "stat",
+            "stat": "heart"
+          }
+        ],
+        "bonuses": [
+          {
+            "adds": 1,
+            "text": "You share a bond with them"
+          }
+        ]
+      },
+      "resolution": "action_roll",
+      "outcomes": {
+        "strong_hit": {
+          "text": "Take +2 more for that action.",
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "Take +2 more for your focused action.",
+              "count": 1,
+              "options": [
+                {
+                  "label": "+2 health",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "+2 spirit",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "spirit",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "+2 supply",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "+2 momentum",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "text": "Take +1 more for that action.",
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "Take +1 more for your focused action.",
+              "count": 1,
+              "options": [
+                {
+                  "label": "+1 health",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "+1 spirit",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "spirit",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "+1 supply",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "+1 momentum",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "miss": {
+          "text": "It goes badly and you lose all benefits for that action.",
+          "effects": []
+        }
+      },
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1175",
+        "confidence": 1.0
       }
     }
   ]

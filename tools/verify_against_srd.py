@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from ruleir.loader import load_system
-from ruleir.schema import AdjustEffect, ChooseEffect, GrantOptionEffect
+from ruleir.schema import AdjustEffect, ChooseEffect, GrantOptionEffect, InvokeMoveEffect
 
 RESOURCES = r"(momentum|health|spirit|supply)"
 
@@ -34,6 +34,10 @@ ACCEPTED = {
                      "without stating amounts, so the options cannot be matched numerically.",
     "resupply": "SRD:1009 says 'up to +2 supply, but suffer -1 momentum for each', "
                 "which the IR enumerates as discrete options.",
+    "sojourn_focus": "SRD:1175 says 'take +2 more' / '+1 more for that action' without "
+                     "naming a track, so the per-track options cannot be matched textually.",
+    "heal": "SRD:993 says 'take or give up to +2 health', which the IR enumerates as "
+            "discrete amounts.",
 }
 
 
@@ -44,7 +48,11 @@ def walk(effects):
         if isinstance(e, ChooseEffect):
             for opt in e.options:
                 yield from walk(opt.effects)
-        elif isinstance(e, GrantOptionEffect):
+        elif isinstance(e, (GrantOptionEffect, InvokeMoveEffect)):
+            # Both carry conditional effects. Turn the Tide's "+1 momentum on a
+            # hit" moved from a grant to an invoke when its deferred encoding
+            # was corrected, and a walker that only knew about grants stopped
+            # seeing it.
             yield from walk(e.on_hit)
             yield from walk(e.on_miss)
 

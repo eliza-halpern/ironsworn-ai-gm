@@ -13,6 +13,12 @@
             "using": "stat",
             "stat": "heart"
           }
+        ],
+        "bonuses": [
+          {
+            "adds": 1,
+            "text": "You share a bond with them"
+          }
         ]
       },
       "resolution": "action_roll",
@@ -76,7 +82,14 @@
           1768,
           1796
         ]
-      }
+      },
+      "setup": [
+        {
+          "op": "create_track",
+          "track_type": "vow",
+          "default_rank": "dangerous"
+        }
+      ]
     },
     {
       "id": "reach_a_milestone",
@@ -125,6 +138,10 @@
           "text": "Your quest is complete. Mark experience (troublesome=1; dangerous=2; formidable=3; extreme=4; epic=5).",
           "effects": [
             {
+              "op": "award_xp",
+              "by_rank": "vow"
+            },
+            {
               "op": "clear_progress",
               "track_type": "vow"
             }
@@ -133,6 +150,11 @@
         "weak_hit": {
           "text": "There is more to be done or you realize the truth of your quest. Mark experience (troublesome=0; dangerous=1; formidable=2; extreme=3; epic=4). You may Swear an Iron Vow to set things right. If you do, add +1.",
           "effects": [
+            {
+              "op": "award_xp",
+              "by_rank": "vow",
+              "offset": -1
+            },
             {
               "op": "clear_progress",
               "track_type": "vow"
@@ -157,7 +179,18 @@
               "options": [
                 {
                   "label": "You recommit: Clear all but one filled progress, and raise the quest's rank by one (if not already epic).",
-                  "effects": []
+                  "effects": [
+                    {
+                      "op": "unmark_progress",
+                      "track_type": "vow",
+                      "keep_boxes": 1
+                    },
+                    {
+                      "op": "set_rank",
+                      "track_type": "vow",
+                      "delta": 1
+                    }
+                  ]
                 },
                 {
                   "label": "You give up: Forsake Your Vow.",
@@ -198,15 +231,15 @@
       "resolution": null,
       "always": [
         {
-          "op": "clear_progress",
-          "track_type": "vow"
-        },
-        {
           "op": "invoke_move",
           "move": "endure_stress",
           "args": {
-            "value": "rank_value"
+            "value": "rank_stress"
           }
+        },
+        {
+          "op": "clear_progress",
+          "track_type": "vow"
         }
       ],
       "outcomes": {},
@@ -234,16 +267,27 @@
         {
           "op": "choose",
           "prompt": "Spend experience.",
+          "count": 1,
           "options": [
             {
-              "label": "Add a new asset (3 experience).",
+              "label": "Add a new asset (3 experience)",
               "when": "xp_available >= 3",
-              "effects": []
+              "effects": [
+                {
+                  "op": "award_xp",
+                  "value": -3
+                }
+              ]
             },
             {
-              "label": "Upgrade an asset (2 experience).",
+              "label": "Upgrade an asset (2 experience)",
               "when": "xp_available >= 2",
-              "effects": []
+              "effects": [
+                {
+                  "op": "award_xp",
+                  "value": -2
+                }
+              ]
             }
           ]
         }
@@ -317,7 +361,7 @@
       "name": "Ask the Oracle",
       "category": "fate",
       "trigger": {
-        "text": "When you seek to resolve questions, discover details in the world, determine how other characters respond, or trigger encounters or events, you may draw a conclusion, ask a yes/no question, pick two, or spark an idea.",
+        "text": "When you seek to resolve questions, discover details in the world, determine how other characters respond, or trigger encounters or events, you may draw a conclusion, ask a yes/no question, pick two, or spark an idea. On a match, an extreme result or twist has occurred.",
         "method": "player_choice",
         "roll_options": []
       },

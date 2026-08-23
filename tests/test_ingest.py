@@ -109,12 +109,18 @@ class TestChunkerOnTheRealSRD(unittest.TestCase):
             chunk_document(self.SRD.read_text(), move_level=4),
             [m.id for m in self.ir.moves])
 
-    def test_finds_all_thirty_five_moves(self):
+    def test_finds_all_thirty_five_srd_moves(self):
+        """35 headings in the SRD; sojourn_focus is authored, not chunked."""
         self.assertEqual(len(self.chunks), 35)
 
     def test_chunk_starts_agree_with_the_golden_provenance(self):
         by_slug = {c.slug(): c for c in self.chunks}
         for move in self.ir.moves:
+            if move.id not in by_slug:
+                # sojourn_focus is a sub-move authored from Sojourn's own entry
+                # (SRD:1175); the book states it inline rather than as a heading.
+                self.assertEqual(move.id, "sojourn_focus")
+                continue
             with self.subTest(move=move.id):
                 cited = int(move.provenance.source.split(":")[1])
                 self.assertEqual(cited, by_slug[move.id].line_start)
@@ -246,3 +252,88 @@ class TestPipelineOffline(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDanglingReferencesAtAnyDepth(unittest.TestCase):
+    """
+    A hallucinated move reference nested inside a choice must be stripped too.
+
+    The first version of the stripper only worked at the top level, so a
+    reference inside a `choose` option survived and crashed validation *after*
+    the entire extraction had run — losing the whole run. The model produces
+    exactly this: "Make another move now (not a progress move)" became
+    invoke_move `another_move_now_(not_a_progress_move)`.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.golden = load_system("ironsworn")
+
+    def move_with(self, effects):
+        return {
+            "id": "secure_an_advantage", "name": "Secure an Advantage",
+            "category": "adventure", "reactive": False,
+            "trigger": {"text": "t", "method": "player_choice", "roll_options": []},
+            "resolution": None,
+            "outcomes": {"strong_hit": {"text": "", "effects": effects}},
+            "provenance": {"method": "extracted", "source": "SRD:1", "confidence": 0.9},
+        }
+
+    def test_dangling_invoke_inside_a_choice_is_stripped(self):
+        move = self.move_with([{
+            "op": "choose", "prompt": "Choose one.", "options": [
+                {"label": "Make another move now",
+                 "effects": [{"op": "invoke_move", "move": "another_move_now"}]},
+                {"label": "+2 momentum",
+                 "effects": [{"op": "adjust", "target": "momentum", "value": 2}]}]}])
+        ir, invalid = assemble_ir(self.golden, [move])
+        self.assertEqual(len(invalid), 1)
+        self.assertIn("another_move_now", invalid[0])
+        options = ir.move("secure_an_advantage").outcomes["strong_hit"].effects[0].options
+        self.assertEqual(options[0].effects, [])          # dangling one removed
+        self.assertEqual(len(options[1].effects), 1)      # valid one kept
+
+    def test_a_valid_nested_invoke_survives(self):
+        move = self.move_with([{
+            "op": "choose", "prompt": "Choose one.", "options": [
+                {"label": "Endure Harm",
+                 "effects": [{"op": "invoke_move", "move": "endure_harm"}]}]}])
+        harm = {**self.move_with([]), "id": "endure_harm", "name": "Endure Harm"}
+        ir, invalid = assemble_ir(self.golden, [move, harm])
+        self.assertEqual(invalid, [])
+        options = ir.move("secure_an_advantage").outcomes["strong_hit"].effects[0].options
+        self.assertEqual(options[0].effects[0].move, "endure_harm")
+
+    def test_the_assembled_ir_always_validates(self):
+        """Whatever the model emits, assembly must not raise."""
+        move = self.move_with([
+            {"op": "invoke_move", "move": "nonsense_one"},
+            {"op": "choose", "prompt": "p", "options": [
+                {"label": "x", "effects": [{"op": "invoke_move", "move": "nonsense_two"}]}]}])
+        ir, invalid = assemble_ir(self.golden, [move])
+        self.assertEqual(len(invalid), 1)
+        self.assertIn("nonsense_one", invalid[0])
+        self.assertIn("nonsense_two", invalid[0])
+
+
+class TestRawPersistence(unittest.TestCase):
+    """Model calls are expensive; assembly is cheap. A crash in the latter
+    must never cost the former."""
+
+    def test_raw_output_is_written_as_extraction_proceeds(self):
+        import json as _json
+        import tempfile
+        golden = load_system("ironsworn")
+        responses = []
+        for _ in range(2):
+            responses += [{"name": "M", "trigger_text": "t", "roll_stats": ["wits"],
+                           "roll_method": "player_choice", "outcomes": {}},
+                          {"outcomes": {}}]
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = Path(tmp) / "raw.json"
+            run_extraction(golden, DOC, StubProvider(responses), limit=2, raw_path=raw)
+            self.assertTrue(raw.exists())
+            saved = _json.loads(raw.read_text())
+            self.assertEqual(len(saved), 2)
+            self.assertIn("behaviour", saved[0])
+            self.assertIn("line_start", saved[0])

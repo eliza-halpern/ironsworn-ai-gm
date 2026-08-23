@@ -159,20 +159,20 @@ class TestChaining(RunnerCase):
 class TestGrants(RunnerCase):
     """Fleeting bonuses — Secure an Advantage and Turn the Tide."""
 
-    def test_secure_an_advantage_grants_plus_one_to_the_next_move(self):
-        """SRD:955 — 'Take control: make another move now; when you do, add +1.'"""
-        sheet, runner = self.make(chooser=lambda c: [0])   # take control
-        self.force(runner, "strong_hit")
-        runner.run("secure_an_advantage")
-        self.assertEqual(len(sheet.grants), 1)
-        self.assertEqual(runner.run("face_danger").adds, 1)
+    def test_secure_an_advantage_makes_a_move_immediately(self):
+        """
+        SRD:955 — "Take control: Make another move **now** (not a progress
+        move); when you do, add +1."
 
-    def test_a_grant_is_spent_once(self):
-        sheet, runner = self.make(chooser=lambda c: [0])
+        The move happens as part of this outcome, not whenever the player next
+        acts, so it appears as a chained child rather than a pending grant.
+        """
+        sheet, runner = self.make(chooser=lambda c: [0])   # take control, then first move
         self.force(runner, "strong_hit")
-        runner.run("secure_an_advantage")
-        runner.run("face_danger")
-        self.assertEqual(runner.run("face_danger").adds, 0)
+        result = runner.run("secure_an_advantage")
+        self.assertEqual(sheet.grants, [], "should not leave a deferred bonus")
+        self.assertTrue(result.chained, "should have made a move immediately")
+        self.assertEqual(result.chained[0].adds, 1)
 
     def test_prepare_to_act_gives_momentum_instead(self):
         sheet, runner = self.make(chooser=lambda c: [1])   # prepare to act
@@ -182,26 +182,23 @@ class TestGrants(RunnerCase):
         self.assertEqual(sheet.get("momentum"), before + 2)
         self.assertEqual(sheet.grants, [])
 
-    def test_turn_the_tide_pays_momentum_when_the_next_move_hits(self):
-        """SRD:1416 — 'add +1 and take +1 momentum on a hit.'"""
-        sheet, runner = self.make()
+    def test_turn_the_tide_makes_a_move_immediately(self):
+        """SRD:1416 — the move is made now, with +1, and pays momentum on a hit."""
+        sheet, runner = self.make(chooser=lambda c: [0])
         sheet.add_track("combat", "Bandit", "dangerous")
-        runner.run("turn_the_tide")
-        self.assertTrue(sheet.flags["initiative"])
-        before = sheet.get("momentum")
         self.force(runner, "strong_hit")
-        result = runner.run("strike")
-        self.assertEqual(result.adds, 2)                    # +1 grant, +1 Sword-Master
-        self.assertGreater(sheet.get("momentum"), before)
+        result = runner.run("turn_the_tide")
+        self.assertTrue(sheet.flags["initiative"])
+        self.assertTrue(result.chained, "should have made a move immediately")
+        self.assertEqual(result.chained[0].adds, 1)
 
-    def test_turn_the_tide_pays_the_price_when_the_next_move_misses(self):
-        """SRD:1418 — 'if you fail to score a hit on that move ... Pay the Price.'"""
+    def test_turn_the_tide_is_once_per_fight(self):
+        from ruleir.runner import MoveNotAvailable
         sheet, runner = self.make(chooser=lambda c: [0])
         sheet.add_track("combat", "Bandit", "dangerous")
         runner.run("turn_the_tide")
-        self.force(runner, "miss")
-        result = runner.run("strike")
-        self.assertTrue(any(c.move_id == "pay_the_price" for c in result.chained))
+        with self.assertRaises(MoveNotAvailable):
+            runner.run("turn_the_tide")
 
 
 class TestMomentumBurn(RunnerCase):

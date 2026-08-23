@@ -1,0 +1,2459 @@
+[
+  {
+    "move_id": "face_danger",
+    "line_start": 909,
+    "line_end": 937,
+    "title": "Face Danger: Adventure Move",
+    "parent": "Adventure Moves",
+    "text": {
+      "name": "Face Danger",
+      "trigger_text": "When you attempt something risky or react to an imminent threat",
+      "roll_stats": [
+        "edge",
+        "heart",
+        "iron",
+        "shadow",
+        "wits"
+      ],
+      "roll_method": "player_choice",
+      "outcomes": {
+        "strong_hit": "You are successful. Take +1 momentum.",
+        "weak_hit": "You succeed, but face a troublesome cost. Choose one. * You are delayed, lose advantage, or face a new danger: Suffer -1 momentum. * You are tired or hurt: Endure Harm (1 harm). * You are dispirited or afraid: Endure Stress (1 stress). * You sacrifice resources: Suffer -1 supply.",
+        "miss": "You fail, or your progress is undermined by a dramatic and costly turn of events. Pay the Price."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ],
+          "is_choice": false
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "You are delayed, lose advantage, or face a new danger",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": -1
+                }
+              ]
+            },
+            {
+              "label": "You are tired or hurt",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "endure_harm"
+                }
+              ]
+            },
+            {
+              "label": "You are dispirited or afraid",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "endure_stress"
+                }
+              ]
+            },
+            {
+              "label": "You sacrifice resources",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "supply",
+                  "value": -1
+                }
+              ]
+            }
+          ]
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "secure_an_advantage",
+    "line_start": 938,
+    "line_end": 966,
+    "title": "Secure an Advantage : Adventure Move",
+    "parent": "Adventure Moves",
+    "text": {
+      "name": "Secure an Advantage",
+      "trigger_text": "When you assess a situation, make preparations, or attempt to gain leverage, envision your action and roll.",
+      "roll_stats": [
+        "edge",
+        "heart",
+        "iron",
+        "shadow",
+        "wits"
+      ],
+      "roll_method": "player_choice",
+      "outcomes": {
+        "strong_hit": "You gain advantage. Choose one. Take control: Make another move now (not a progress move); when you do, add +1. Prepare to act: Take +2 momentum.",
+        "weak_hit": "Your advantage is short-lived. Take +1 momentum.",
+        "miss": "You fail or your assumptions betray you. Pay the Price."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Take control",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "another move now (not a progress move)"
+                },
+                {
+                  "op": "adjust",
+                  "target": "roll",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Prepare to act",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 2
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ],
+          "is_choice": false
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "gather_information",
+    "line_start": 967,
+    "line_end": 986,
+    "title": "Gather Information",
+    "parent": "Adventure Moves",
+    "text": {
+      "name": "Gather Information",
+      "trigger_text": "When you search an area, ask questions, conduct an investigation, or follow a track",
+      "roll_stats": [
+        "wits"
+      ],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "You discover something helpful and specific. The path you must follow or action you must take to make progress is made clear. Envision what you learn (Ask the Oracle if unsure), and take +2 momentum.",
+        "weak_hit": "The information complicates your quest or introduces a new danger. Envision what you discover (Ask the Oracle if unsure), and take +1 momentum.",
+        "miss": "Your investigation unearths a dire threat or reveals an unwelcome truth that undermines your quest. Pay the Price."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 2
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "heal",
+    "line_start": 987,
+    "line_end": 1004,
+    "title": "Heal",
+    "parent": "Adventure Moves",
+    "text": {
+      "name": "Heal",
+      "trigger_text": "When you treat an injury or ailment",
+      "roll_stats": [
+        "wits"
+      ],
+      "roll_method": "lowest",
+      "outcomes": {
+        "strong_hit": "your care is helpful. If you (or the ally under your care) have the wounded condition, you may clear it. Then, take or give up to +2 health.",
+        "weak_hit": "as above, but you must suffer -1 supply or -1 momentum (your choice).",
+        "miss": "your aid is ineffective. Pay the Price."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "clear_wounded_condition"
+            },
+            {
+              "op": "adjust",
+              "target": "health",
+              "value": 2
+            }
+          ],
+          "is_choice": false
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "clear_wounded_condition"
+            },
+            {
+              "op": "adjust",
+              "target": "health",
+              "value": 2
+            },
+            {
+              "op": "adjust",
+              "target": "supply",
+              "value": -1
+            },
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": -1
+            }
+          ],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "suffer -1 supply",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "supply",
+                  "value": -1
+                }
+              ]
+            },
+            {
+              "label": "suffer -1 momentum",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": -1
+                }
+              ]
+            }
+          ]
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "resupply",
+    "line_start": 1005,
+    "line_end": 1020,
+    "title": "Resupply",
+    "parent": "Adventure Moves",
+    "text": {
+      "name": "Resupply",
+      "trigger_text": "When you hunt, forage, or scavenge",
+      "roll_stats": [
+        "wits"
+      ],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "you bolster your resources. Take +2 supply.",
+        "weak_hit": "take up to +2 supply, but suffer -1 momentum for each.",
+        "miss": "you find nothing helpful. Pay the Price."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "supply",
+              "value": 2
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "supply",
+              "value": 2,
+              "move": "resupply"
+            },
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": -1,
+              "move": "resupply"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "make_camp",
+    "line_start": 1021,
+    "line_end": 1044,
+    "title": "Make Camp",
+    "parent": "Adventure Moves",
+    "text": {
+      "name": "Make Camp",
+      "trigger_text": "When you rest and recover for several hours in the wild",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "You and your allies may each choose two. On a weak hit, choose one. Options: Recuperate (Take +1 health for you and any companions), Partake (Suffer -1 supply and take +1 health for you and any companions), Relax (Take +1 spirit), Focus (Take +1 momentum), Prepare (When you break camp, add +1 if you Undertake a Journey).",
+        "weak_hit": "Choose one. Options: Recuperate (Take +1 health for you and any companions), Partake (Suffer -1 supply and take +1 health for you and any companions), Relax (Take +1 spirit), Focus (Take +1 momentum), Prepare (When you break camp, add +1 if you Undertake a Journey).",
+        "miss": "You take no comfort. Pay the Price."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Recuperate",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "health",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Partake",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "supply",
+                  "value": -1
+                },
+                {
+                  "op": "adjust",
+                  "target": "health",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Relax",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "spirit",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Focus",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Prepare",
+              "effects": [
+                {
+                  "op": "add_condition",
+                  "target": "Undertake a Journey",
+                  "value": 1
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Recuperate",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "health",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Partake",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "supply",
+                  "value": -1
+                },
+                {
+                  "op": "adjust",
+                  "target": "health",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Relax",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "spirit",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Focus",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Prepare",
+              "effects": [
+                {
+                  "op": "add_condition",
+                  "target": "Undertake a Journey",
+                  "value": 1
+                }
+              ]
+            }
+          ]
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "undertake_a_journey",
+    "line_start": 1045,
+    "line_end": 1113,
+    "title": "Undertake a Journey",
+    "parent": "Adventure Moves",
+    "text": {
+      "name": "Undertake a Journey",
+      "trigger_text": "When you travel across hazardous or unfamiliar lands, first set the rank of your journey.",
+      "roll_stats": [
+        "wits"
+      ],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "You reach a waypoint. If the waypoint is unknown to you, envision it (Ask the Oracle if unsure). Then, choose one. * You make good use of your resources: Mark progress. * You move at speed: Mark progress and take +1 momentum, but suffer -1 supply.",
+        "weak_hit": "You reach a waypoint and mark progress, but suffer -1 supply.",
+        "miss": "You are waylaid by a perilous event. Pay the Price."
+      },
+      "is_progress_move": true,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "You make good use of your resources",
+              "effects": [
+                {
+                  "op": "mark_progress",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "You move at speed",
+              "effects": [
+                {
+                  "op": "mark_progress",
+                  "value": 1
+                },
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 1
+                },
+                {
+                  "op": "adjust",
+                  "target": "supply",
+                  "value": -1
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "mark_progress",
+              "value": 1
+            },
+            {
+              "op": "adjust",
+              "target": "supply",
+              "value": -1
+            }
+          ],
+          "is_choice": false
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "reach_your_destination",
+    "line_start": 1114,
+    "line_end": 1138,
+    "title": "Reach Your Destination",
+    "parent": "Adventure Moves",
+    "text": {
+      "name": "Reach Your Destination",
+      "trigger_text": "When your journey comes to an end",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "The situation at your destination favors you. Choose one: Make another move now (not a progress move), and add +1. Take +1 momentum.",
+        "weak_hit": "You arrive but face an unforeseen hazard or complication. Envision what you find (Ask the Oracle if unsure).",
+        "miss": "You have gone hopelessly astray, your objective is lost to you, or you were misled about your destination. If your journey continues, clear all but one filled progress, and raise the journey’s rank by one (if not already epic)."
+      },
+      "is_progress_move": true,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Make another move now (not a progress move), and add +1.",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "another_move"
+                },
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Take +1 momentum.",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 1
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "progress",
+              "value": -1,
+              "move": "clear_all_but_one_filled_progress"
+            },
+            {
+              "op": "adjust",
+              "target": "journey_rank",
+              "value": 1,
+              "move": "raise_journey_rank_by_one"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "compel",
+    "line_start": 1143,
+    "line_end": 1170,
+    "title": "Compel : Relationship Move",
+    "parent": "Relationship Moves",
+    "text": {
+      "name": "Compel",
+      "trigger_text": "When you act to persuade someone to do as you ask, or give you something, make this move.",
+      "roll_stats": [
+        "heart",
+        "iron",
+        "shadow"
+      ],
+      "roll_method": "player_choice",
+      "outcomes": {
+        "strong_hit": "they’ll do what you want or share what they know. Take +1 momentum. If you use this exchange to Gather Information, make that move now and add +1.",
+        "weak_hit": "as above, but they ask something of you in return. Envision what they want (Ask the Oracle if unsure).",
+        "miss": "they refuse or make a demand which costs you greatly. Pay the Price.."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "sojourn",
+    "line_start": 1171,
+    "line_end": 1213,
+    "title": "Sojourn",
+    "parent": "Relationship Moves",
+    "text": {
+      "name": "Sojourn",
+      "trigger_text": "When you spend time in a community seeking assistance",
+      "roll_stats": [
+        "heart"
+      ],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "you and your allies may each choose two from within the categories below",
+        "weak_hit": "choose one",
+        "miss": "you find no help here. Pay the Price."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "sojourn"
+            }
+          ],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Clear a Condition",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "health",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Recover",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "health",
+                  "value": 2
+                }
+              ]
+            },
+            {
+              "label": "Provide Aid",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "swear_an_iron_vow"
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "sojourn"
+            }
+          ],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Clear a Condition",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "health",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Recover",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "health",
+                  "value": 2
+                }
+              ]
+            },
+            {
+              "label": "Provide Aid",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "swear_an_iron_vow"
+                }
+              ]
+            }
+          ]
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "draw_the_circle",
+    "line_start": 1214,
+    "line_end": 1239,
+    "title": "Draw the Circle",
+    "parent": "Relationship Moves",
+    "text": {
+      "name": "Draw the Circle",
+      "trigger_text": "When you challenge someone to a formal duel, or accept a challenge",
+      "roll_stats": [
+        "heart"
+      ],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "take +1 momentum. You may also choose up to three boasts and take +1 momentum for each.",
+        "weak_hit": "you may choose one boast in exchange for +1 momentum.",
+        "miss": "you begin the duel at a disadvantage. Your foe has initiative. Pay the Price."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Choose up to three boasts",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 1
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Grant first strike",
+              "effects": []
+            },
+            {
+              "label": "Bare yourself",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "foe_harm",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Hold no iron",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "harm",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Bloody yourself",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "endure_harm"
+                }
+              ]
+            },
+            {
+              "label": "To the death",
+              "effects": []
+            }
+          ]
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "forge_a_bond",
+    "line_start": 1240,
+    "line_end": 1274,
+    "title": "Forge a Bond",
+    "parent": "Relationship Moves",
+    "text": {
+      "name": "Forge a Bond",
+      "trigger_text": "When you spend significant time with a person or community, stand together to face hardships, or make sacrifices for their cause, you can attempt to create a bond.",
+      "roll_stats": [
+        "heart"
+      ],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "make note of the bond, mark a tick on your bond progress track, and choose one: Take +1 spirit. Take +2 momentum.",
+        "weak_hit": "they ask something more of you first. Envision what it is (Ask the Oracle if unsure), do it (or Swear an Iron Vow), and mark the bond. If you decline or fail, Pay the Price.",
+        "miss": "you are refused. Pay the Price."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "mark_progress",
+              "target": "bond_progress_track",
+              "value": 1
+            },
+            {
+              "op": "invoke_move",
+              "move": "ask_the_oracle"
+            }
+          ],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Take +1 spirit",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "spirit",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Take +2 momentum",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 2
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "ask_the_oracle"
+            },
+            {
+              "op": "invoke_move",
+              "move": "swear_an_iron_vow"
+            },
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "test_your_bond",
+    "line_start": 1275,
+    "line_end": 1293,
+    "title": "Test Your Bond",
+    "parent": "Relationship Moves",
+    "text": {
+      "name": "Test Your Bond",
+      "trigger_text": "When your bond is tested through conflict, betrayal, or circumstance",
+      "roll_stats": [
+        "heart"
+      ],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "this test has strengthened your bond. Choose one. * Take +1 spirit. * Take +2 momentum.",
+        "weak_hit": "your bond is fragile and you must prove your loyalty. Envision what they ask of you (Ask the Oracle if unsure), and do it (or Swear an Iron Vow). If you decline or fail, clear the bond and Pay the Price.",
+        "miss": "clear the bond and Pay the Price."
+      },
+      "is_progress_move": false,
+      "is_reactive": true
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Take +1 spirit.",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "spirit",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Take +2 momentum.",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 2
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "aid_your_ally",
+    "line_start": 1294,
+    "line_end": 1311,
+    "title": "Aid Your Ally",
+    "parent": "Relationship Moves",
+    "text": {
+      "name": "Aid Your Ally",
+      "trigger_text": "When you Secure an Advantage in direct support of an ally, and score a hit",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "Your ally makes the choice between +2 momentum or making an immediate move with a +1 add. If you have an asset which gives you any additional benefits on the outcome of a Secure an Advantage move, your ally also takes those benefits (instead of you). In combat, you and your ally both take or retain initiative.",
+        "weak_hit": "Your ally takes +1 momentum. But, this advantage is fleeting or your situation becomes more complicated or dangerous. If you are in combat, you both lose initiative.",
+        "miss": "One or both of you should Pay the Price as appropriate to the circumstances and your intent when making the move. If in doubt, Ask the Oracle. As with a weak hit, you both lose initiative when in combat."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "secure_an_advantage"
+            }
+          ],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "+2 momentum",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 2
+                }
+              ]
+            },
+            {
+              "label": "making an immediate move with a +1 add",
+              "effects": []
+            }
+          ]
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "write_your_epilogue",
+    "line_start": 1312,
+    "line_end": 1329,
+    "title": "Write Your Epilogue",
+    "parent": "Relationship Moves",
+    "text": {
+      "name": "Write Your Epilogue",
+      "trigger_text": "When you retire from your life as Ironsworn, envision two things: What you hope for, and what you fear.",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "things come to pass as you hoped",
+        "weak_hit": "your life takes an unexpected turn, but not necessarily for the worse. You find yourself spending your days with someone or in a place you did not foresee. Envision it (Ask the Oracle if unsure).",
+        "miss": "your fears are realized"
+      },
+      "is_progress_move": true,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "enter_the_fray",
+    "line_start": 1334,
+    "line_end": 1364,
+    "title": "Enter the Fray",
+    "parent": "Combat Moves",
+    "text": {
+      "name": "Enter the Fray",
+      "trigger_text": "When you enter into combat",
+      "roll_stats": [
+        "heart",
+        "shadow",
+        "wits"
+      ],
+      "roll_method": "player_choice",
+      "outcomes": {
+        "strong_hit": "Take +2 momentum. You have initiative.",
+        "weak_hit": "Choose one: Bolster your position (Take +2 momentum) or Prepare to act (Take initiative).",
+        "miss": "Combat begins with you at a disadvantage. Pay the Price. Your foe has initiative."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 2
+            }
+          ],
+          "is_choice": false
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Bolster your position",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 2
+                }
+              ]
+            },
+            {
+              "label": "Prepare to act",
+              "effects": []
+            }
+          ]
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "strike",
+    "line_start": 1365,
+    "line_end": 1386,
+    "title": "Strike",
+    "parent": "Combat Moves",
+    "text": {
+      "name": "Strike",
+      "trigger_text": "When you have initiative and act to inflict harm on your foe.",
+      "roll_stats": [
+        "iron",
+        "edge"
+      ],
+      "roll_method": "player_choice",
+      "outcomes": {
+        "strong_hit": "Inflict +1 harm. You retain initiative.",
+        "weak_hit": "Inflict your harm and lose initiative.",
+        "miss": "Your attack fails and you must Pay the Price. Your foe has initiative."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "harm",
+              "value": 1
+            }
+          ],
+          "is_choice": false
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "harm",
+              "value": 0
+            }
+          ],
+          "is_choice": false
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "clash",
+    "line_start": 1387,
+    "line_end": 1413,
+    "title": "Clash",
+    "parent": "Combat Moves",
+    "text": {
+      "name": "Clash",
+      "trigger_text": "When your foe has initiative and you fight with them in close quarters... When you exchange a volley at range, or shoot at an advancing foe... When your foe has initiative and attacks, and you choose to fight back, make this move.",
+      "roll_stats": [
+        "iron",
+        "edge"
+      ],
+      "roll_method": "player_choice",
+      "outcomes": {
+        "strong_hit": "Inflict your harm and choose one: Take +1 momentum OR Inflict +1 harm. You have the initiative. (If responding to an attack: Inflict your harm and steal back initiative.)",
+        "weak_hit": "Inflict your harm, but then Pay the Price. Your foe has initiative. (If responding to an attack: Inflict harm, but your foe retains initiative and you must Pay the Price.)",
+        "miss": "You are outmatched and must Pay the Price. Your foe has initiative. (If responding to an attack: Fail to inflict harm and must Pay the Price.)"
+      },
+      "is_progress_move": false,
+      "is_reactive": true
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "harm",
+              "value": 1
+            },
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "You bolster your position",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "You find an opening",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "harm",
+                  "value": 1
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "harm",
+              "value": 1
+            },
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "turn_the_tide",
+    "line_start": 1414,
+    "line_end": 1427,
+    "title": "Turn the Tide",
+    "parent": "Combat Moves",
+    "text": {
+      "name": "Turn the Tide",
+      "trigger_text": "Once per fight, when you risk it all, you may steal initiative from your foe to make a move",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "miss": "suffer a dire outcome. Pay the Price."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "end_the_fight",
+    "line_start": 1428,
+    "line_end": 1462,
+    "title": "End the Fight",
+    "parent": "Combat Moves",
+    "text": {
+      "name": "End the Fight",
+      "trigger_text": "When you make a move to take decisive action, and score a strong hit, you may resolve the outcome of this fight.",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "This foe is no longer in the fight. They are killed, out of action, flee, or surrender as appropriate to the situation and your intent (Ask the Oracle if unsure).",
+        "weak_hit": "As above, but you must also choose one: It’s worse than you thought: Endure Harm; You are overcome: Endure Stress; Your victory is short-lived: A new danger or foe appears, or an existing danger worsens; You suffer collateral damage: Something of value is lost or broken, or someone important must pay the cost; You’ll pay for it: An objective falls out of reach; Others won’t forget: You are marked for vengeance.",
+        "miss": "You have lost this fight. Pay the Price."
+      },
+      "is_progress_move": true,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "It’s worse than you thought",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "endure_harm"
+                }
+              ]
+            },
+            {
+              "label": "You are overcome",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "endure_stress"
+                }
+              ]
+            },
+            {
+              "label": "Your victory is short-lived",
+              "effects": []
+            },
+            {
+              "label": "You suffer collateral damage",
+              "effects": []
+            },
+            {
+              "label": "You’ll pay for it",
+              "effects": []
+            },
+            {
+              "label": "Others won’t forget",
+              "effects": []
+            }
+          ]
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "battle",
+    "line_start": 1463,
+    "line_end": 1496,
+    "title": "Battle",
+    "parent": "Combat Moves",
+    "text": {
+      "name": "Battle",
+      "trigger_text": "When you fight a battle, and it happens in a blur, envision your objective and roll.",
+      "roll_stats": [
+        "edge",
+        "heart",
+        "iron",
+        "shadow",
+        "wits"
+      ],
+      "roll_method": "player_choice",
+      "outcomes": {
+        "strong_hit": "you achieve your objective unconditionally. Take +2 momentum.",
+        "weak_hit": "you achieve your objective, but not without cost. Pay the Price.",
+        "miss": "you are defeated and the objective is lost to you. Pay the Price."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 2
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "endure_harm",
+    "line_start": 1587,
+    "line_end": 1631,
+    "title": "Endure Harm",
+    "parent": "Suffer Moves",
+    "text": {
+      "name": "Endure Harm",
+      "trigger_text": "When you face physical damage, suffer -health equal to your foe’s rank or as appropriate to the situation. If your health is 0, suffer -momentum equal to any remaining -health.",
+      "roll_stats": [
+        "health",
+        "iron"
+      ],
+      "roll_method": "highest",
+      "outcomes": {
+        "strong_hit": "choose one. * Shake it off: If your health is greater than 0, suffer -1 momentum in exchange for +1 health. * Embrace the pain: Take +1 momentum.",
+        "weak_hit": "you press on.",
+        "miss": "also suffer -1 momentum. If you are at 0 health, you must mark wounded or maimed (if currently unmarked) or roll on the following table."
+      },
+      "is_progress_move": false,
+      "is_reactive": true
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Shake it off",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": -1
+                },
+                {
+                  "op": "adjust",
+                  "target": "health",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Embrace the pain",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 1
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": -1
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "face_death",
+    "line_start": 1632,
+    "line_end": 1652,
+    "title": "Face Death",
+    "parent": "Suffer Moves",
+    "text": {
+      "name": "Face Death",
+      "trigger_text": "When you are brought to the brink of death, and glimpse the world beyond",
+      "roll_stats": [
+        "heart"
+      ],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "death rejects you. You are cast back into the mortal world.",
+        "weak_hit": "choose one. * You die, but not before making a noble sacrifice. Envision your final moments. * Death desires something of you in exchange for your life. Envision what it wants (Ask the Oracle if unsure), and Swear an Iron Vow (formidable or extreme) to complete that quest. If you fail to score a hit when you Swear an Iron Vow, or refuse the quest, you are dead. Otherwise, you return to the mortal world and are now cursed. You may only clear the cursed debility by completing the quest.",
+        "miss": "you are dead."
+      },
+      "is_progress_move": false,
+      "is_reactive": true
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "You die, but not before making a noble sacrifice. Envision your final moments.",
+              "effects": []
+            },
+            {
+              "label": "Death desires something of you in exchange for your life. Envision what it wants (Ask the Oracle if unsure), and Swear an Iron Vow (formidable or extreme) to complete that quest. If you fail to score a hit when you Swear an Iron Vow, or refuse the quest, you are dead. Otherwise, you return to the mortal world and are now cursed. You may only clear the cursed debility by completing the quest.",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "swear_an_iron_vow"
+                }
+              ]
+            }
+          ]
+        },
+        "miss": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "companion_endure_harm",
+    "line_start": 1653,
+    "line_end": 1678,
+    "title": "Companion Endure Harm",
+    "parent": "Suffer Moves",
+    "text": {
+      "name": "Companion Endure Harm",
+      "trigger_text": "When your companion faces physical damage",
+      "roll_stats": [
+        "heart"
+      ],
+      "roll_method": "highest",
+      "outcomes": {
+        "strong_hit": "your companion rallies. Give them +1 health.",
+        "weak_hit": "your companion is battered. If their health is 0, they cannot assist you until they gain at least +1 health.",
+        "miss": "also suffer -1 momentum. If your companion’s health is 0, they are gravely wounded and out of action. Without aid, they die in an hour or two."
+      },
+      "is_progress_move": false,
+      "is_reactive": true
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "health",
+              "value": 1
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": -1
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "endure_stress",
+    "line_start": 1679,
+    "line_end": 1725,
+    "title": "Endure Stress",
+    "parent": "Suffer Moves",
+    "text": {
+      "name": "Endure Stress",
+      "trigger_text": "When you face mental shock or despair... Make this move when your courage fails you, when you are unnerved or disheartened, or when you act against your best intentions.",
+      "roll_stats": [
+        "heart",
+        "spirit"
+      ],
+      "roll_method": "highest",
+      "outcomes": {
+        "strong_hit": "Choose one: Shake it off (suffer -1 momentum for +1 spirit if spirit > 0) or Embrace the darkness (take +1 momentum).",
+        "weak_hit": "You press on.",
+        "miss": "Suffer -1 momentum. If at 0 spirit, mark shaken or corrupted (if unmarked) or roll on the table."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Shake it off",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": -1
+                },
+                {
+                  "op": "adjust",
+                  "target": "spirit",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Embrace the darkness",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": 1
+                }
+              ]
+            }
+          ]
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": -1
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "face_desolation",
+    "line_start": 1726,
+    "line_end": 1744,
+    "title": "Face Desolation",
+    "parent": "Suffer Moves",
+    "text": {
+      "name": "Face Desolation",
+      "trigger_text": "When you are brought to the brink of desolation",
+      "roll_stats": [
+        "heart"
+      ],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "you resist and press on.",
+        "weak_hit": "choose one. * Your spirit or sanity breaks, but not before you make a noble sacrifice. Envision your final moments. * You see a vision of a dreaded event coming to pass. Envision that dark future (Ask the Oracle if unsure), and Swear an Iron Vow (formidable or extreme) to prevent it. If you fail to score a hit when you Swear an Iron Vow, or refuse the quest, you are lost. Otherwise, you return to your senses and are now tormented. You may only clear the tormented debility by completing the quest.",
+        "miss": "you succumb to despair or horror and are lost."
+      },
+      "is_progress_move": false,
+      "is_reactive": true
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": false
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "Your spirit or sanity breaks, but not before you make a noble sacrifice. Envision your final moments.",
+              "effects": []
+            },
+            {
+              "label": "You see a vision of a dreaded event coming to pass. Envision that dark future (Ask the Oracle if unsure), and Swear an Iron Vow (formidable or extreme) to prevent it. If you fail to score a hit when you Swear an Iron Vow, or refuse the quest, you are lost. Otherwise, you return to your senses and are now tormented. You may only clear the tormented debility by completing the quest.",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "swear_an_iron_vow"
+                }
+              ]
+            }
+          ]
+        },
+        "miss": {
+          "effects": [],
+          "is_choice": false
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "out_of_supply",
+    "line_start": 1745,
+    "line_end": 1752,
+    "title": "Out of Supply",
+    "parent": "Suffer Moves",
+    "text": {
+      "name": "Out of Supply",
+      "trigger_text": "When your supply is exhausted (reduced to 0)",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "",
+        "weak_hit": "",
+        "miss": ""
+      },
+      "is_progress_move": false,
+      "is_reactive": true
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "face_a_setback",
+    "line_start": 1753,
+    "line_end": 1763,
+    "title": "Face a Setback",
+    "parent": "Suffer Moves",
+    "text": {
+      "name": "Face a Setback",
+      "trigger_text": "When your momentum is at its minimum (-6), and you suffer additional -momentum",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "Exchange each additional -momentum for any combination of -health, -spirit, or -supply as appropriate to the circumstances.",
+        "weak_hit": "Envision an event or discovery (Ask the Oracle if unsure) which undermines your progress in a current quest, journey, or fight. Then, for each additional -momentum, clear 1 unit of progress on that track per its rank (troublesome=clear 3 progress; dangerous=clear 2 progress; formidable=clear 1 progress; extreme=clear 2 ticks; epic=clear 1 tick).",
+        "miss": "If your health, spirit, and supply are all at 0, you have no choice. You must clear progress on a related progress track. You should use the quest, journey, or fight which is most relevant to the current situation."
+      },
+      "is_progress_move": false,
+      "is_reactive": true
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "health",
+              "value": -1
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "health",
+              "value": -1
+            }
+          ],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "swear_an_iron_vow",
+    "line_start": 1768,
+    "line_end": 1796,
+    "title": "Swear an Iron Vow",
+    "parent": "Quest Moves",
+    "text": {
+      "name": "Swear an Iron Vow",
+      "trigger_text": "When you swear upon iron to complete a quest, write your vow and give the quest a rank. Then, roll +heart. If you make this vow to a person or community with whom you share a bond, add +1.",
+      "roll_stats": [
+        "heart"
+      ],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "On a strong hit, you are emboldened and it is clear what you must do next (Ask the Oracle if unsure). Take +2 momentum.",
+        "weak_hit": "On a weak hit, you are determined but begin your quest with more questions than answers. Take +1 momentum, and envision what you do to find a path forward.",
+        "miss": "On a miss, you face a significant obstacle before you can begin your quest. Envision what stands in your way (Ask the Oracle if unsure), and choose one.\n\n  * You press on: Suffer -2 momentum, and do what you must to overcome this obstacle.\n  * You give up: Forsake Your Vow."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 2
+            }
+          ],
+          "is_choice": false
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ],
+          "is_choice": false
+        },
+        "miss": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "You press on",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": -2
+                }
+              ]
+            },
+            {
+              "label": "You give up",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "forsake_your_vow"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "reach_a_milestone",
+    "line_start": 1797,
+    "line_end": 1814,
+    "title": "Reach a Milestone",
+    "parent": "Quest Moves",
+    "text": {
+      "name": "Reach a Milestone",
+      "trigger_text": "When you make significant progress in your quest by overcoming a critical obstacle, completing a perilous journey, solving a complex mystery, defeating a powerful threat, gaining vital support, or acquiring a crucial item, you may mark progress.",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "Mark progress based on quest type: Troublesome (3), Dangerous (2), Formidable (1), Extreme (2 ticks), Epic (1 tick).",
+        "weak_hit": "",
+        "miss": ""
+      },
+      "is_progress_move": true,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "miss": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "fulfill_your_vow",
+    "line_start": 1815,
+    "line_end": 1843,
+    "title": "Fulfill Your Vow",
+    "parent": "Quest Moves",
+    "text": {
+      "name": "Fulfill Your Vow",
+      "trigger_text": "When you achieve what you believe to be the fulfillment of your vow",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "Your quest is complete. Mark experience (troublesome=1; dangerous=2; formidable=3; extreme=4; epic=5).",
+        "weak_hit": "There is more to be done or you realize the truth of your quest. Envision what you discover (Ask the Oracle if unsure). Then, mark experience (troublesome=0; dangerous=1; formidable=2; extreme=3; epic=4). You may Swear an Iron Vow to set things right. If you do, add +1.",
+        "miss": "Your quest is undone. Envision what happens (Ask the Oracle if unsure), and choose one. You recommit: Clear all but one filled progress, and raise the quest’s rank by one (if not already epic). You give up: Forsake Your Vow"
+      },
+      "is_progress_move": true,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "mark_progress",
+              "value": 1,
+              "move": "mark_experience"
+            },
+            {
+              "op": "mark_progress",
+              "value": 2,
+              "move": "mark_experience"
+            },
+            {
+              "op": "mark_progress",
+              "value": 3,
+              "move": "mark_experience"
+            },
+            {
+              "op": "mark_progress",
+              "value": 4,
+              "move": "mark_experience"
+            },
+            {
+              "op": "mark_progress",
+              "value": 5,
+              "move": "mark_experience"
+            }
+          ],
+          "is_choice": false
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "mark_progress",
+              "value": 0,
+              "move": "mark_experience"
+            },
+            {
+              "op": "mark_progress",
+              "value": 1,
+              "move": "mark_experience"
+            },
+            {
+              "op": "mark_progress",
+              "value": 2,
+              "move": "mark_experience"
+            },
+            {
+              "op": "mark_progress",
+              "value": 3,
+              "move": "mark_experience"
+            },
+            {
+              "op": "mark_progress",
+              "value": 4,
+              "move": "mark_experience"
+            },
+            {
+              "op": "invoke_move",
+              "move": "swear_an_iron_vow"
+            }
+          ],
+          "is_choice": false
+        },
+        "miss": {
+          "effects": [],
+          "is_choice": true,
+          "choices": [
+            {
+              "label": "You recommit",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "progress",
+                  "value": -1
+                },
+                {
+                  "op": "adjust",
+                  "target": "quest_rank",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "You give up",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "forsake_your_vow"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "forsake_your_vow",
+    "line_start": 1844,
+    "line_end": 1855,
+    "title": "Forsake Your Vow",
+    "parent": "Quest Moves",
+    "text": {
+      "name": "Forsake Your Vow",
+      "trigger_text": "When you renounce your quest, betray your promise, or the goal is lost to you",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "",
+        "weak_hit": "",
+        "miss": ""
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "endure_stress"
+            },
+            {
+              "op": "adjust",
+              "target": "spirit",
+              "value": -1
+            }
+          ],
+          "is_choice": false
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "endure_stress"
+            },
+            {
+              "op": "adjust",
+              "target": "spirit",
+              "value": -2
+            }
+          ],
+          "is_choice": false
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "endure_stress"
+            },
+            {
+              "op": "adjust",
+              "target": "spirit",
+              "value": -3
+            }
+          ],
+          "is_choice": false
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "advance",
+    "line_start": 1856,
+    "line_end": 1863,
+    "title": "Advance",
+    "parent": "Quest Moves",
+    "text": {
+      "name": "Advance",
+      "trigger_text": "When you focus on your skills, receive training, find inspiration, earn a reward, or gain a companion, you may spend 3 experience to add a new asset, or 2 experience to upgrade an asset.",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "strong_hit": "",
+        "weak_hit": "",
+        "miss": ""
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {}
+    },
+    "errors": []
+  },
+  {
+    "move_id": "pay_the_price",
+    "line_start": 1876,
+    "line_end": 1928,
+    "title": "Pay the Price",
+    "parent": "Fate Moves",
+    "text": {
+      "name": "Pay the Price",
+      "trigger_text": "When you suffer the outcome of a move, choose one.",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "miss": "Make the most obvious negative outcome happen. Envision two negative outcomes. Rate one as ‘likely’, and Ask the Oracle using the yes/no table. On a ‘yes’, make that outcome happen. Otherwise, make it the other. Roll on the following table. If you have difficulty interpreting the result to fit the current situation, roll again."
+      },
+      "is_progress_move": false,
+      "is_reactive": true
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false
+        },
+        "weak_hit": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false
+        },
+        "miss": {
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ],
+          "is_choice": false
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "move_id": "ask_the_oracle",
+    "line_start": 1929,
+    "line_end": 2008,
+    "title": "Ask the Oracle",
+    "parent": "Fate Moves",
+    "text": {
+      "name": "Ask the Oracle",
+      "trigger_text": "When you seek to resolve questions, discover details in the world, determine how other characters respond, or trigger encounters or events, you may…",
+      "roll_stats": [],
+      "roll_method": "none",
+      "outcomes": {
+        "miss": "If the roll is not on the table (e.g., less than the threshold for 'yes'), the answer is 'no' or the other option in 'Pick Two'. In 'Draw a Conclusion', no roll is made. In 'Spark an Idea', no roll is made."
+      },
+      "is_progress_move": false,
+      "is_reactive": false
+    },
+    "behaviour": {
+      "outcomes": {
+        "strong_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "weak_hit": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        },
+        "miss": {
+          "effects": [],
+          "is_choice": false,
+          "choices": []
+        }
+      }
+    },
+    "errors": []
+  }
+]

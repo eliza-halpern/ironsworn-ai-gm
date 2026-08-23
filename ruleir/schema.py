@@ -27,9 +27,12 @@ __all__ = [
     "Layer", "Provenance", "StatDef", "ResourceDef", "ConditionDef", "RankDef",
     "TrackConfig", "SheetSchema", "Tier", "MatchModifier", "ResolutionProfile",
     "Effect", "AdjustEffect", "SetEffect", "AddConditionEffect", "RemoveConditionEffect",
-    "MarkProgressEffect", "ClearProgressEffect", "AddItemEffect", "RemoveItemEffect",
+    "MarkProgressEffect", "ClearProgressEffect", "UnmarkProgressEffect",
+    "CreateTrackEffect", "SetRankEffect", "AwardXpEffect",
+    "AddItemEffect", "RemoveItemEffect",
     "ContainerDef", "RollTableEffect", "InvokeMoveEffect",
-    "ChooseEffect", "ChooseOption", "GrantOptionEffect", "Outcome", "OutcomeRule", "Trigger",
+    "ChooseEffect", "ChooseOption", "GrantOptionEffect", "Outcome", "OutcomeRule",
+    "Trigger", "TriggerBonus",
     "RollOption", "Move", "TableRow", "Table", "RuleIR",
 ]
 
@@ -103,6 +106,10 @@ class ResourceDef(_Base):
     # zero; Blades stress fills toward nine and then triggers trauma. Same shape,
     # opposite direction, and only one end of it used to be expressible (W7).
     on_overflow_move: Optional[str] = None
+    # Where an unabsorbed decrease goes. "If your health is 0, suffer -momentum
+    # equal to any remaining -health" (SRD:1589). The *remainder* is carried,
+    # not the requested delta.
+    underflow_to: Optional[str] = None
     # Value to reset to after an overflow fires (Blades: stress returns to 0).
     overflow_reset: Optional[int] = None
 
@@ -282,9 +289,14 @@ class MarkProgressEffect(_EffectBase):
     op: Literal["mark_progress"] = "mark_progress"
     track_type: str
     track: Optional[str] = None           # None = the active track of that type
-    # Number of rank-sized marks. Ironsworn marks once per point of harm
-    # (SRD:300), so a 3-harm strike on a dangerous foe marks 3 times.
+    # Number of marks. Ironsworn marks once per point of harm (SRD:300), so a
+    # 3-harm strike on a dangerous foe marks 3 times.
     times: Union[int, str] = 1
+    # "rank" uses the track's rank to size each mark; "flat" marks `ticks`
+    # regardless. Bonds always mark 1 tick and are not given a rank (SRD:265),
+    # which the rank-only version could not express.
+    mode: Literal["rank", "flat"] = "rank"
+    ticks: int = 1
 
 
 class ClearProgressEffect(_EffectBase):
@@ -308,6 +320,59 @@ class RemoveItemEffect(_EffectBase):
     item: str
 
 
+class CreateTrackEffect(_EffectBase):
+    """
+    Start a progress track. Ironsworn's Enter the Fray, Undertake a Journey and
+    Swear an Iron Vow each begin by setting a rank; without this no track ever
+    existed, so three progress moves could never fire.
+    """
+
+    op: Literal["create_track"] = "create_track"
+    track_type: str
+    name: Optional[str] = None            # None = ask, or use a default
+    rank: Optional[str] = None            # None = ask, or use default_rank
+    default_rank: Optional[str] = None
+    boxes: Optional[int] = None           # override the system default (Blades clocks)
+    replace: bool = False                 # reuse an existing track of the same name
+
+
+class UnmarkProgressEffect(_EffectBase):
+    """
+    Remove progress. "Clear the bond", "clear all but one filled progress",
+    "for each -momentum, clear 1 unit of progress per rank".
+    """
+
+    op: Literal["unmark_progress"] = "unmark_progress"
+    track_type: str
+    track: Optional[str] = None
+    times: Union[int, str] = 1            # units to remove
+    mode: Literal["rank", "flat"] = "rank"
+    ticks: Optional[Union[int, str]] = None   # exact ticks, when mode is flat
+    keep_boxes: Optional[int] = None      # "clear all but one filled progress"
+
+
+class SetRankEffect(_EffectBase):
+    """Change a track's rank. "Raise the journey's rank by one (if not already epic)"."""
+
+    op: Literal["set_rank"] = "set_rank"
+    track_type: str
+    track: Optional[str] = None
+    rank: Optional[str] = None            # absolute
+    delta: int = 0                        # relative, clamped to the rank ladder
+
+
+class AwardXpEffect(_EffectBase):
+    """
+    Mark experience. Fulfill Your Vow is Ironsworn's only source, and nothing
+    could write it.
+    """
+
+    op: Literal["award_xp"] = "award_xp"
+    value: Union[int, str] = 0
+    by_rank: Optional[str] = None         # track_type whose rank sets the amount
+    offset: int = 0                       # weak hit awards rank-1
+
+
 class RollTableEffect(_EffectBase):
     op: Literal["roll_table"] = "roll_table"
     table: str
@@ -316,9 +381,45 @@ class RollTableEffect(_EffectBase):
 
 
 class InvokeMoveEffect(_EffectBase):
+    """
+    Run another move as part of resolving this one.
+
+    Usually the target is named — a miss invokes Pay the Price. But several
+    Ironsworn outcomes instead say to make *a move of the player's choosing,
+    immediately*, with a constraint and a bonus:
+
+        Reach Your Destination  "Make another move now (not a progress move),
+                                 and add +1"                        SRD:1121
+        Secure an Advantage     "Take control: Make another move now
+                                 (not a progress move); when you do, add +1"  SRD:955
+        Turn the Tide           "...to make a move (not a progress move).
+                                 When you do, add +1"               SRD:1416
+        Aid Your Ally           "making an immediate move with a +1 add"  SRD:1300
+
+    Encoding those as a deferred `grant_option` is wrong: the book says *now*,
+    where a grant lets the player narrate, rest, and collect the bonus later.
+    So `move` is optional, and `player_choice` means the target is chosen at
+    resolution time — subject to `exclude_resolution`, which is how
+    "not a progress move" is expressed.
+    """
+
     op: Literal["invoke_move"] = "invoke_move"
-    move: str
+    move: Optional[str] = None
+    player_choice: bool = False
+    # Resolution profile ids the chosen move may not use ("not a progress move").
+    exclude_resolution: List[str] = Field(default_factory=list)
+    # Bonus applied to the invoked move.
+    adds: int = 0
+    # Effects conditional on how the invoked move resolves.
+    on_hit: List["Effect"] = Field(default_factory=list)
+    on_miss: List["Effect"] = Field(default_factory=list)
     args: Dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _needs_a_target(self):
+        if not self.move and not self.player_choice:
+            raise ValueError("invoke_move needs either a move id or player_choice")
+        return self
 
 
 class ChooseOption(_Base):
@@ -340,7 +441,11 @@ class ChooseEffect(_EffectBase):
     op: Literal["choose"] = "choose"
     prompt: str
     options: List[ChooseOption] = Field(min_length=1)
-    count: int = 1                        # how many options the player picks
+    # How many options the player picks. An expression where the number depends
+    # on the sheet — Sojourn offers one more if you share a bond.
+    count: Union[int, str] = 1
+    # "You may not select a single option more than once" (SRD:1033).
+    unique: bool = True
 
 
 class GrantOptionEffect(_EffectBase):
@@ -365,7 +470,9 @@ class GrantOptionEffect(_EffectBase):
 Effect = Annotated[
     Union[
         AdjustEffect, SetEffect, AddConditionEffect, RemoveConditionEffect,
-        MarkProgressEffect, ClearProgressEffect, AddItemEffect, RemoveItemEffect,
+        MarkProgressEffect, ClearProgressEffect, UnmarkProgressEffect,
+        CreateTrackEffect, SetRankEffect, AwardXpEffect,
+        AddItemEffect, RemoveItemEffect,
         RollTableEffect, InvokeMoveEffect, ChooseEffect, GrantOptionEffect,
     ],
     Field(discriminator="op"),
@@ -373,6 +480,7 @@ Effect = Annotated[
 
 ChooseOption.model_rebuild()
 GrantOptionEffect.model_rebuild()
+InvokeMoveEffect.model_rebuild()
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -389,10 +497,28 @@ class RollOption(_Base):
     text: Optional[str] = None            # "With speed, agility, or precision"
 
 
+class TriggerBonus(_Base):
+    """
+    A conditional add on the roll. Five Ironsworn moves carry a "+1 if you share
+    a bond" style clause, and the trigger schema had nowhere to put them.
+
+    Most such conditions are fictional — *within a community*, *with a person
+    you share a bond with* — and the sheet cannot evaluate them. So `when` is
+    optional: with it the bonus applies automatically, without it the bonus is
+    *offered* for the player or GM to confirm.
+    """
+
+    adds: int = 1
+    text: str = ""
+    when: Optional[str] = None
+    applies_to: List[str] = Field(default_factory=list)   # roll option ids; empty = all
+
+
 class Trigger(_Base):
     text: str = ""
     roll_options: List[RollOption] = Field(default_factory=list)
     method: Literal["player_choice", "highest", "lowest", "all"] = "player_choice"
+    bonuses: List[TriggerBonus] = Field(default_factory=list)
 
 
 class Outcome(_Base):
@@ -446,6 +572,9 @@ class Move(_Base):
     # Effects applied on any result.
     always: List[Effect] = Field(default_factory=list)
     reactive: bool = False                # triggered by the system, not the player
+    # "Once per fight" (Turn the Tide, SRD:1416). The scope names a flag that is
+    # cleared when that scope ends.
+    once_per: Optional[str] = None        # e.g. "fight", "scene", "session"
     # Guidance for the intent classifier: what this move is NOT for. Authored
     # judgment rather than anything extractable, but per-system, so it lives in
     # the IR instead of in a hardcoded prompt.
@@ -497,6 +626,11 @@ class RuleIR(_Base):
     layer: Layer = Layer.CANONICAL
     extends: Optional[str] = None         # base system id, for overlays
     source: Dict[str, Any] = Field(default_factory=dict)
+
+    # Names the caller supplies at resolution time, beyond what the sheet holds.
+    # Blades passes `rating` and `bonus` for the dice pool. Declaring them makes
+    # the system's runtime interface explicit and lets validation check the rest.
+    context_names: List[str] = Field(default_factory=list)
 
     sheet: SheetSchema = Field(default_factory=SheetSchema)
     resolution: List[ResolutionProfile] = Field(default_factory=list)
@@ -559,6 +693,7 @@ def _collect_refs(move: Move):
     for group in groups:
         for effect in _walk_effects(group):
             if isinstance(effect, InvokeMoveEffect):
-                yield effect.move, "move"
+                if effect.move:                       # player_choice has no fixed target
+                    yield effect.move, "move"
             elif isinstance(effect, RollTableEffect):
                 yield effect.table, "table"

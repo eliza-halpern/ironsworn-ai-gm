@@ -97,7 +97,14 @@
           1334,
           1364
         ]
-      }
+      },
+      "setup": [
+        {
+          "op": "create_track",
+          "track_type": "combat",
+          "default_rank": "dangerous"
+        }
+      ]
     },
     {
       "id": "strike",
@@ -306,10 +313,12 @@
           "value": true
         },
         {
-          "op": "grant_option",
-          "id": "turn_the_tide",
+          "op": "invoke_move",
+          "player_choice": true,
+          "exclude_resolution": [
+            "progress_roll"
+          ],
           "adds": 1,
-          "expires_after": 1,
           "on_hit": [
             {
               "op": "adjust",
@@ -334,7 +343,8 @@
           1414,
           1427
         ]
-      }
+      },
+      "once_per": "fight"
     },
     {
       "id": "end_the_fight",
@@ -358,11 +368,6 @@
             {
               "op": "clear_progress",
               "track_type": "combat"
-            },
-            {
-              "op": "set",
-              "target": "initiative",
-              "value": false
             }
           ]
         },

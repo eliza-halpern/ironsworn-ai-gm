@@ -24,9 +24,10 @@ from typing import Any, Callable, Dict, List, Optional
 
 from ruleir.expr import ExpressionEvaluator
 from ruleir.schema import (
-    AddConditionEffect, AddItemEffect, AdjustEffect, ChooseEffect, ClearProgressEffect,
-    GrantOptionEffect, InvokeMoveEffect, MarkProgressEffect, RemoveConditionEffect,
-    RemoveItemEffect, RollTableEffect, RuleIR, SetEffect,
+    AddConditionEffect, AddItemEffect, AdjustEffect, AwardXpEffect, ChooseEffect,
+    ClearProgressEffect, CreateTrackEffect, GrantOptionEffect, InvokeMoveEffect,
+    MarkProgressEffect, RemoveConditionEffect, RemoveItemEffect, RollTableEffect,
+    RuleIR, SetEffect, SetRankEffect, UnmarkProgressEffect,
 )
 from ruleir.sheet import Grant, Item, Sheet
 
@@ -170,6 +171,16 @@ class EffectInterpreter:
         # (SRD:226), Blades' trauma at maximum stress.
         if bounded:
             rd = next((r for r in sheet.schema.resources if r.id == e.target), None)
+            # "If your health is 0, suffer -momentum equal to any remaining
+            # -health" (SRD:1589). Carries the unabsorbed remainder, not the
+            # requested delta.
+            if rd and rd.underflow_to and delta < 0 and sheet.last_remainder:
+                spill = sheet.last_remainder
+                after_spill, _ = sheet.adjust(rd.underflow_to, -spill)
+                logs.append(EffectLog(
+                    op="adjust", target=rd.underflow_to, delta=-spill, value=after_spill,
+                    message=f"{spill} unabsorbed {e.target} -> {rd.underflow_to} "
+                            f"-{spill} -> {after_spill}"))
             if rd:
                 hook = rd.on_underflow_move if delta < 0 else rd.on_overflow_move
                 if hook and self.invoke_move:
@@ -225,14 +236,18 @@ class EffectInterpreter:
             return [EffectLog(op="mark_progress", target=e.track_type,
                               message=f"no active {e.track_type} track")]
 
-        rank = self.ir.rank(track.rank)
-        if rank is None:
-            raise EffectError(f"unknown rank {track.rank!r} on track {track.name!r}")
-
-        # Ironsworn marks once per point of harm (SRD:300), so a 3-harm strike on
-        # a dangerous foe marks three times, not once. `times` carries the harm.
         times = self._amount(e.times, sheet, context)
-        added = sum(track.mark(rank.ticks_per_mark) for _ in range(max(0, times)))
+        if e.mode == "flat":
+            # Bonds always mark 1 tick and are not given a challenge rank
+            # (SRD:265), so rank-sized marking cannot express them.
+            added = sum(track.mark(e.ticks) for _ in range(max(0, times)))
+        else:
+            rank = self.ir.rank(track.rank)
+            if rank is None:
+                raise EffectError(f"unknown rank {track.rank!r} on track {track.name!r}")
+            # Ironsworn marks once per point of harm (SRD:300), so a 3-harm
+            # strike on a dangerous foe marks three times, not once.
+            added = sum(track.mark(rank.ticks_per_mark) for _ in range(max(0, times)))
         return [EffectLog(op="mark_progress", target=track.name, delta=added,
                           value=track.progress_score,
                           message=f"{track.name}: +{added} ticks -> {track.display()}",
@@ -268,6 +283,69 @@ class EffectInterpreter:
                               message=f"{e.item} removed from {e.container}")]
         return []
 
+    def _create_track(self, e: CreateTrackEffect, sheet, context, depth) -> List[EffectLog]:
+        name = e.name or context.get("target_name") or e.track_type.title()
+        rank = e.rank or context.get("rank") or e.default_rank
+        if rank is None:
+            ladder = sheet.rank_ladder()
+            rank = ladder[len(ladder) // 2] if ladder else "standard"
+        existing = sheet.get_track(e.track_type, name)
+        if existing is not None and not e.replace:
+            return [EffectLog(op="create_track", target=name,
+                              message=f"{name} is already under way")]
+        track = sheet.add_track(e.track_type, name, rank)
+        if e.boxes:
+            track.boxes = e.boxes
+        return [EffectLog(op="create_track", target=name, value=rank,
+                          message=f"{e.track_type} started: {name} ({rank})",
+                          detail={"track_type": e.track_type, "rank": rank})]
+
+    def _unmark_progress(self, e: UnmarkProgressEffect, sheet, context, depth) -> List[EffectLog]:
+        track = sheet.get_track(e.track_type, e.track)
+        if track is None:
+            return []
+        if e.keep_boxes is not None:
+            target_ticks = e.keep_boxes * track.ticks_per_box
+            removed = sheet.unmark(track, max(0, track.ticks - target_ticks))
+        elif e.mode == "flat" or e.ticks is not None:
+            per = self._amount(e.ticks, sheet, context) if e.ticks is not None else 1
+            removed = sheet.unmark(track, per * self._amount(e.times, sheet, context))
+        else:
+            rank = self.ir.rank(track.rank)
+            per = rank.ticks_per_mark if rank else track.ticks_per_box
+            removed = sheet.unmark(track, per * self._amount(e.times, sheet, context))
+        if not removed:
+            return []
+        return [EffectLog(op="unmark_progress", target=track.name, delta=-removed,
+                          value=track.progress_score,
+                          message=f"{track.name}: -{removed} ticks -> {track.display()}")]
+
+    def _set_rank(self, e: SetRankEffect, sheet, context, depth) -> List[EffectLog]:
+        track = sheet.get_track(e.track_type, e.track)
+        if track is None:
+            return []
+        before = track.rank
+        after = sheet.set_track_rank(track, e.rank, e.delta)
+        if before == after:
+            return [EffectLog(op="set_rank", target=track.name,
+                              message=f"{track.name} is already {after}")]
+        return [EffectLog(op="set_rank", target=track.name, value=after,
+                          message=f"{track.name}: rank {before} -> {after}")]
+
+    def _award_xp(self, e: AwardXpEffect, sheet, context, depth) -> List[EffectLog]:
+        if e.by_rank:
+            track = sheet.get_track(e.by_rank)
+            rank = self.ir.rank(track.rank) if track else None
+            amount = (rank.xp if rank else 0) + e.offset
+        else:
+            amount = self._amount(e.value, sheet, context)
+        amount = max(0, amount)
+        if not amount:
+            return []
+        sheet.xp_earned += amount
+        return [EffectLog(op="award_xp", target="xp", delta=amount, value=sheet.xp_earned,
+                          message=f"Mark {amount} experience (total {sheet.xp_earned})")]
+
     def _roll_table(self, e: RollTableEffect, sheet, context, depth) -> List[EffectLog]:
         table = self.ir.table(e.table)
         if table is None:
@@ -296,6 +374,13 @@ class EffectInterpreter:
             raise EffectError(f"effect chain exceeded depth {self.MAX_DEPTH}")
         args = {k: self._amount(v, sheet, context) if isinstance(v, (int, str)) and k != "text" else v
                 for k, v in e.args.items()}
+        # A player-choice invocation carries no target; the runner picks one.
+        if e.player_choice:
+            args = dict(args, _player_choice=True,
+                        _exclude_resolution=list(e.exclude_resolution),
+                        _adds=e.adds, _on_hit=list(e.on_hit), _on_miss=list(e.on_miss))
+        elif e.adds:
+            args = dict(args, _adds=e.adds)
         return self.invoke_move(e.move, args, depth + 1)
 
     def _choose(self, e: ChooseEffect, sheet, context, depth) -> List[EffectLog]:
@@ -304,13 +389,23 @@ class EffectInterpreter:
         if not available:
             return []
 
+        count = self._amount(e.count, sheet, context) if isinstance(e.count, str) else e.count
         choice = PendingChoice(prompt=e.prompt, options=[o.label for _, o in available],
-                               count=min(e.count, len(available)))
+                               count=min(count, len(available)))
         picked = self.chooser(choice)
         if isinstance(picked, int):
             picked = [picked]
         if not picked:
             raise EffectError(f"chooser returned nothing for {e.prompt!r}")
+
+        # "You may not select a single option more than once" (SRD:1033).
+        if e.unique:
+            seen, deduped = set(), []
+            for index in picked:
+                if index not in seen:
+                    seen.add(index)
+                    deduped.append(index)
+            picked = deduped
 
         logs: List[EffectLog] = []
         for index in picked[: choice.count]:
@@ -345,6 +440,10 @@ class EffectInterpreter:
         RemoveConditionEffect: _remove_condition,
         MarkProgressEffect: _mark_progress,
         ClearProgressEffect: _clear_progress,
+        CreateTrackEffect: _create_track,
+        UnmarkProgressEffect: _unmark_progress,
+        SetRankEffect: _set_rank,
+        AwardXpEffect: _award_xp,
         AddItemEffect: _add_item,
         RemoveItemEffect: _remove_item,
         RollTableEffect: _roll_table,

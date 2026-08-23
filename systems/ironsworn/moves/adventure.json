@@ -172,10 +172,12 @@
                   "label": "Take control: Make another move now (not a progress move); when you do, add +1.",
                   "effects": [
                     {
-                      "op": "grant_option",
-                      "id": "advantage",
-                      "adds": 1,
-                      "expires_after": 1
+                      "op": "invoke_move",
+                      "player_choice": true,
+                      "exclude_resolution": [
+                        "progress_roll"
+                      ],
+                      "adds": 1
                     }
                   ]
                 },
@@ -236,6 +238,12 @@
             "using": "stat",
             "stat": "wits"
           }
+        ],
+        "bonuses": [
+          {
+            "adds": 1,
+            "text": "You act within a community, or ask a person you share a bond with"
+          }
         ]
       },
       "resolution": "action_roll",
@@ -287,7 +295,7 @@
       "category": "adventure",
       "trigger": {
         "text": "When you treat an injury or ailment, roll +wits. If you are mending your own wounds, roll +wits or +iron, whichever is lower.",
-        "method": "player_choice",
+        "method": "lowest",
         "roll_options": [
           {
             "using": "stat",
@@ -306,13 +314,59 @@
           "text": "Your care is helpful. If you (or the ally under your care) have the wounded condition, you may clear it. Then, take or give up to +2 health.",
           "effects": [
             {
-              "op": "remove_condition",
-              "condition": "wounded"
-            },
-            {
-              "op": "adjust",
-              "target": "health",
-              "value": 2
+              "op": "choose",
+              "prompt": "Your care is helpful. Clear wounded, and take up to +2 health.",
+              "unique": true,
+              "count": 1,
+              "options": [
+                {
+                  "label": "Clear wounded and take +2 health",
+                  "effects": [
+                    {
+                      "op": "remove_condition",
+                      "condition": "wounded"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "Clear wounded and take +1 health",
+                  "effects": [
+                    {
+                      "op": "remove_condition",
+                      "condition": "wounded"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Clear wounded only",
+                  "effects": [
+                    {
+                      "op": "remove_condition",
+                      "condition": "wounded"
+                    }
+                  ]
+                },
+                {
+                  "label": "Take +2 health, keep the condition",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -320,13 +374,59 @@
           "text": "As above, but you must suffer -1 supply or -1 momentum (your choice).",
           "effects": [
             {
-              "op": "remove_condition",
-              "condition": "wounded"
-            },
-            {
-              "op": "adjust",
-              "target": "health",
-              "value": 2
+              "op": "choose",
+              "prompt": "Your care is helpful. Clear wounded, and take up to +2 health.",
+              "unique": true,
+              "count": 1,
+              "options": [
+                {
+                  "label": "Clear wounded and take +2 health",
+                  "effects": [
+                    {
+                      "op": "remove_condition",
+                      "condition": "wounded"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "Clear wounded and take +1 health",
+                  "effects": [
+                    {
+                      "op": "remove_condition",
+                      "condition": "wounded"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Clear wounded only",
+                  "effects": [
+                    {
+                      "op": "remove_condition",
+                      "condition": "wounded"
+                    }
+                  ]
+                },
+                {
+                  "label": "Take +2 health, keep the condition",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
             },
             {
               "op": "choose",
@@ -500,6 +600,12 @@
                       "op": "adjust",
                       "target": "health",
                       "value": 1
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1,
+                      "scope": "companion"
                     }
                   ]
                 },
@@ -515,6 +621,12 @@
                       "op": "adjust",
                       "target": "health",
                       "value": 1
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1,
+                      "scope": "companion"
                     }
                   ]
                 },
@@ -571,6 +683,12 @@
                       "op": "adjust",
                       "target": "health",
                       "value": 1
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1,
+                      "scope": "companion"
                     }
                   ]
                 },
@@ -586,6 +704,12 @@
                       "op": "adjust",
                       "target": "health",
                       "value": 1
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1,
+                      "scope": "companion"
                     }
                   ]
                 },
@@ -658,6 +782,12 @@
           {
             "using": "stat",
             "stat": "wits"
+          }
+        ],
+        "bonuses": [
+          {
+            "adds": 1,
+            "text": "You set off from a community you share a bond with (initial roll only)"
           }
         ]
       },
@@ -734,7 +864,14 @@
           1045,
           1113
         ]
-      }
+      },
+      "setup": [
+        {
+          "op": "create_track",
+          "track_type": "journey",
+          "default_rank": "dangerous"
+        }
+      ]
     },
     {
       "id": "reach_your_destination",
@@ -763,10 +900,12 @@
                   "label": "Make another move now (not a progress move), and add +1.",
                   "effects": [
                     {
-                      "op": "grant_option",
-                      "id": "favorable_arrival",
-                      "adds": 1,
-                      "expires_after": 1
+                      "op": "invoke_move",
+                      "player_choice": true,
+                      "exclude_resolution": [
+                        "progress_roll"
+                      ],
+                      "adds": 1
                     }
                   ]
                 },
@@ -799,7 +938,18 @@
         },
         "miss": {
           "text": "You have gone hopelessly astray, your objective is lost to you, or you were misled about your destination. If your journey continues, clear all but one filled progress, and raise the journey's rank by one (if not already epic).",
-          "effects": []
+          "effects": [
+            {
+              "op": "unmark_progress",
+              "track_type": "journey",
+              "keep_boxes": 1
+            },
+            {
+              "op": "set_rank",
+              "track_type": "journey",
+              "delta": 1
+            }
+          ]
         }
       },
       "provenance": {

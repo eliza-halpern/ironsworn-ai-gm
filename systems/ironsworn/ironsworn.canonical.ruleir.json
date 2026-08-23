@@ -60,14 +60,16 @@
         "name": "Health",
         "min": 0,
         "max": 5,
-        "default": 5
+        "default": 5,
+        "underflow_to": "momentum"
       },
       {
         "id": "spirit",
         "name": "Spirit",
         "min": 0,
         "max": 5,
-        "default": 5
+        "default": 5,
+        "underflow_to": "momentum"
       },
       {
         "id": "supply",
@@ -169,10 +171,13 @@
       "bared": false,
       "to_the_death": false,
       "dead": false,
-      "lost": false
+      "lost": false,
+      "companion_out_of_action": false
     },
     "derived": {
-      "harm": "1 if weapon == 'unarmed' else (2 if weapon == 'deadly' else 1)"
+      "harm": "1 if weapon == 'unarmed' else (2 if weapon == 'deadly' else 1)",
+      "rank_stress": "2",
+      "companion_health": "0"
     }
   },
   "resolution": [
@@ -407,5 +412,12 @@
       }
     }
   ],
-  "moves": []
+  "moves": [],
+  "context_names": [
+    "amount",
+    "harm",
+    "companion",
+    "rank_stress",
+    "companion_health"
+  ]
 }

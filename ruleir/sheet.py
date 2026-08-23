@@ -141,6 +141,10 @@ class Sheet:
         self.containers: Dict[str, List[Item]] = {c.id: [] for c in schema.containers}
         self.xp_earned: int = 0
         self.xp_spent: int = 0
+        # Unabsorbed part of the most recent adjust, for underflow_to.
+        self.last_remainder: int = 0
+        # Scopes closed this session, for once_per limits.
+        self.used_once: set = set()
 
     # ── schema lookups ──────────────────────────────────────────────
 
@@ -157,6 +161,9 @@ class Sheet:
             **{k: v for k, v in self.flags.items()
                if isinstance(v, (int, float, bool, str))},
             **{f"{c.id}_used": self.slots_used(c.id) for c in self.schema.containers},
+            "xp_earned": self.xp_earned,
+            "xp_spent": self.xp_spent,
+            "xp_available": self.xp_earned - self.xp_spent,
             "conditions": sorted(self.conditions),
             "items": sorted(i.id for bucket in self.containers.values() for i in bucket),
             "stats": dict(self.stats),
@@ -234,12 +241,16 @@ class Sheet:
         rd = self._resource_def(key)
         current = self.resources[key]
         cap = self.resource_max(key)
-        underflowed = delta < 0 and current <= rd.min
-        # Ironsworn resources drain toward zero; Blades stress fills toward its
-        # maximum and triggers trauma there. Both ends are reported.
-        overflowed = delta > 0 and current + delta >= cap
-        self.resources[key] = max(rd.min, min(cap, current + delta))
-        return self.resources[key], (underflowed or overflowed)
+        wanted = current + delta
+        clamped = max(rd.min, min(cap, wanted))
+        # The part of the change the track could not absorb. Ironsworn converts
+        # it: damage past 0 health becomes lost momentum (SRD:1589). Reporting
+        # the requested delta instead would over-charge.
+        self.last_remainder = abs(wanted - clamped)
+        underflowed = delta < 0 and clamped == rd.min and self.last_remainder > 0
+        overflowed = delta > 0 and clamped >= cap
+        self.resources[key] = clamped
+        return clamped, (underflowed or overflowed)
 
     def set_flag(self, key: str, value: Any) -> Any:
         self.flags[key] = value
@@ -315,6 +326,28 @@ class Sheet:
                               boxes=cfg.boxes, ticks_per_box=cfg.ticks_per_box, meta=meta)
         self.tracks.setdefault(track_type, {})[name] = track
         return track
+
+    def rank_ladder(self) -> List[str]:
+        return [r.id for r in self.schema.tracks.ranks]
+
+    def set_track_rank(self, track: ProgressTrack, rank: Optional[str] = None,
+                       delta: int = 0) -> str:
+        """Set or shift a track's rank, clamped to the ladder's ends."""
+        ladder = self.rank_ladder()
+        if rank:
+            if rank not in ladder:
+                raise SheetError(f"unknown rank {rank!r}")
+            track.rank = rank
+        elif delta and track.rank in ladder:
+            i = ladder.index(track.rank)
+            track.rank = ladder[max(0, min(len(ladder) - 1, i + delta))]
+        return track.rank
+
+    def unmark(self, track: ProgressTrack, ticks: int) -> int:
+        """Remove ticks. Returns how many were actually removed."""
+        before = track.ticks
+        track.ticks = max(0, track.ticks - max(0, ticks))
+        return before - track.ticks
 
     def get_track(self, track_type: str, name: Optional[str] = None) -> Optional[ProgressTrack]:
         bucket = self.tracks.get(track_type, {})

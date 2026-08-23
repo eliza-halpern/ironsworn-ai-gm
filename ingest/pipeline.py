@@ -136,20 +136,40 @@ def assemble_ir(golden: RuleIR, moves: List[Dict[str, Any]]) -> tuple:
     invalid: List[str] = []
     kept: List[Dict[str, Any]] = []
 
+    def walk(effects):
+        """Every effect, including those nested inside a choice's options."""
+        for e in effects:
+            yield e
+            if e.get("op") == "choose":
+                for option in e.get("options", []):
+                    yield from walk(option.get("effects", []))
+
+    def strip(effects, dangling):
+        """
+        Remove dangling invokes at any depth.
+
+        The first version only stripped at the top level, so a hallucinated
+        reference inside a choice option survived and crashed validation after
+        the whole extraction had run.
+        """
+        out = []
+        for e in effects:
+            if e.get("op") == "invoke_move" and e.get("move") in dangling:
+                continue
+            if e.get("op") == "choose":
+                e = dict(e, options=[dict(o, effects=strip(o.get("effects", []), dangling))
+                                     for o in e.get("options", [])])
+            out.append(e)
+        return out
+
     for move in moves:
         refs = [e.get("move") for o in move["outcomes"].values()
-                for e in o["effects"] if e.get("op") == "invoke_move"]
-        refs += [e.get("move") for o in move["outcomes"].values()
-                 for eff in o["effects"] if eff.get("op") == "choose"
-                 for opt in eff["options"] for e in opt["effects"]
-                 if e.get("op") == "invoke_move"]
-        dangling = [r for r in refs if r and r not in known]
+                for e in walk(o["effects"]) if e.get("op") == "invoke_move"]
+        dangling = {r for r in refs if r and r not in known}
         if dangling:
-            invalid.append(f"{move['id']}: invokes unknown {sorted(set(dangling))}")
+            invalid.append(f"{move['id']}: invokes unknown {sorted(dangling)}")
             for outcome in move["outcomes"].values():
-                outcome["effects"] = [e for e in outcome["effects"]
-                                      if not (e.get("op") == "invoke_move"
-                                              and e.get("move") in dangling)]
+                outcome["effects"] = strip(outcome["effects"], dangling)
         kept.append(move)
 
     data = golden.model_dump(mode="json")
@@ -161,7 +181,14 @@ def assemble_ir(golden: RuleIR, moves: List[Dict[str, Any]]) -> tuple:
 
 def run_extraction(golden: RuleIR, document: str, provider: Provider,
                    move_level: int = 4, limit: Optional[int] = None,
-                   progress=None) -> ExtractionRun:
+                   progress=None, raw_path: Optional[Path] = None) -> ExtractionRun:
+    """
+    Extract, then assemble.
+
+    *raw_path* persists each chunk's extraction as it completes. Assembly is
+    cheap and model calls are not, so a crash in assembly must never cost the
+    extraction — it did once, and twelve minutes of GPU time went with it.
+    """
     import time
     started = time.time()
     chunks = find_move_chunks(chunk_document(document, move_level=move_level),
@@ -178,6 +205,13 @@ def run_extraction(golden: RuleIR, document: str, provider: Provider,
         extracted = extractor.extract(chunk)
         run.moves.append(extracted)
         assembled.append(assemble_move(extracted, golden.sheet.resource_ids()))
+        if raw_path:
+            raw_path.write_text(json.dumps(
+                [{"move_id": m.move_id, "line_start": m.chunk.line_start,
+                  "line_end": m.chunk.line_end, "title": m.chunk.title,
+                  "parent": m.chunk.parent, "text": m.text, "behaviour": m.behaviour,
+                  "errors": m.errors}
+                 for m in run.moves], indent=2, ensure_ascii=False))
         if progress:
             progress(i, len(chunks), extracted)
 

@@ -116,6 +116,12 @@ class MoveRunner:
             raise MoveError(f"unknown move {move_id!r}")
 
         ctx = dict(context or {})
+        # "Once per fight" (Turn the Tide, SRD:1416).
+        if move.once_per:
+            key = f"{move.id}@{move.once_per}"
+            if key in self.sheet.used_once:
+                raise MoveNotAvailable(
+                    move.id, f"{move.name} can only be used once per {move.once_per}.")
         if move.requires:
             scope = {**self.sheet.eval_context(), **ctx,
                      "has_combat_track": self.sheet.get_track("combat") is not None,
@@ -129,6 +135,8 @@ class MoveRunner:
 
         outer, self._chain = self._chain, []
         try:
+            if move.once_per:
+                self.sheet.used_once.add(f"{move.id}@{move.once_per}")
             result.logs.extend(self._interp.apply(move.setup, self.sheet, ctx, depth))
 
             if move.resolution:
@@ -154,6 +162,34 @@ class MoveRunner:
         spent = [g for g in self.sheet.grants if g.applies(move.id)]
         adds = int(ctx.get("adds", 0)) + self.sheet.consume_grants(move.id) \
             + self.sheet.asset_bonus(move.id)
+
+        # Conditional trigger bonuses — "+1 if you share a bond" and friends.
+        # Where `when` is present the bonus applies automatically; where it is
+        # absent the condition is fictional and the bonus is offered, so a
+        # player or GM confirms rather than the engine guessing.
+        for bonus in move.trigger.bonuses:
+            if bonus.applies_to and stat_name not in bonus.applies_to:
+                continue
+            if bonus.when:
+                if self.engine.expr.eval_bool(bonus.when, self.sheet.eval_context()):
+                    adds += bonus.adds
+                    result.logs.append(EffectLog(
+                        op="bonus", target=move.id, delta=bonus.adds,
+                        message=f"+{bonus.adds}: {bonus.text or bonus.when}"))
+            elif ctx.get(f"bonus_{bonus.text[:20]}") or ctx.get("apply_bonuses"):
+                adds += bonus.adds
+                result.logs.append(EffectLog(
+                    op="bonus", target=move.id, delta=bonus.adds,
+                    message=f"+{bonus.adds}: {bonus.text}"))
+            elif self.chooser is not None:
+                choice = PendingChoice(
+                    prompt=f"{bonus.text or 'Conditional bonus'} (+{bonus.adds})?",
+                    options=["Yes", "No"], source=move.id)
+                if (self.chooser(choice) or [1])[0] == 0:
+                    adds += bonus.adds
+                    result.logs.append(EffectLog(
+                        op="bonus", target=move.id, delta=bonus.adds,
+                        message=f"+{bonus.adds}: {bonus.text}"))
         result.adds = adds
 
         roll_ctx = {
@@ -167,6 +203,10 @@ class MoveRunner:
         }
         result.resolution = self.engine.resolve(profile, roll_ctx)
         result.tier = result.resolution.tier
+        # Companion Endure Harm keys a rule on "a miss with a 1 on your action
+        # die" (SRD:1663), which needs the raw die, not the score.
+        roll_ctx["action_die"] = (result.resolution.rolls[0].total
+                                  if result.resolution.rolls else 0)
 
         # Momentum burn is offered, never applied silently (SRD:201).
         if profile.allow_momentum_burn and self.on_burn is not None:
@@ -279,8 +319,64 @@ class MoveRunner:
 
     # ── chaining ────────────────────────────────────────────────────
 
-    def _invoke(self, move_id: str, args: Dict[str, Any], depth: int) -> List[EffectLog]:
-        """Run a nested move for an `invoke_move` effect, recording it as a child."""
+    def _invoke(self, move_id: Optional[str], args: Dict[str, Any],
+                depth: int) -> List[EffectLog]:
+        """
+        Run a nested move for an `invoke_move` effect, recording it as a child.
+
+        When the effect is a player-choice invocation — Ironsworn's "make another
+        move now (not a progress move)" — the target is picked here from the
+        currently legal moves, minus any excluded resolution profile.
+        """
+        logs: List[EffectLog] = []
+        args = dict(args)
+        player_choice = args.pop("_player_choice", False)
+        excluded = set(args.pop("_exclude_resolution", []) or [])
+        adds = args.pop("_adds", 0)
+        on_hit = args.pop("_on_hit", []) or []
+        on_miss = args.pop("_on_miss", []) or []
+
+        if player_choice:
+            options = [m for m in self.ir.moves
+                       if not m.reactive
+                       and m.resolution
+                       and m.resolution not in excluded
+                       and self._is_available(m)]
+            if not options:
+                return [EffectLog(op="invoke_move",
+                                  message="no legal move available to make now")]
+            if self.chooser is None:
+                return [EffectLog(op="invoke_move",
+                                  message="a move choice is required but no chooser is wired")]
+            choice = PendingChoice(prompt="Make another move now.",
+                                   options=[m.name for m in options])
+            picked = self.chooser(choice)
+            index = picked[0] if isinstance(picked, list) else int(picked)
+            if not 0 <= index < len(options):
+                raise MoveError(f"move-choice index {index} out of range")
+            move_id = options[index].id
+            logs.append(EffectLog(op="invoke_move", target=move_id,
+                                  message=f"Make another move now: {options[index].name}"))
+
+        if adds:
+            args["adds"] = int(args.get("adds", 0)) + int(adds)
+
         child = self.run(move_id, args, depth=depth)
         self._chain.append(child)
-        return []
+
+        conditional = on_hit if child.is_hit else on_miss
+        if conditional:
+            logs.extend(self._interp.apply(conditional, self.sheet, {}, depth))
+        return logs
+
+    def _is_available(self, move) -> bool:
+        if not move.requires:
+            return True
+        scope = {**self.sheet.eval_context(),
+                 "has_combat_track": self.sheet.get_track("combat") is not None,
+                 "has_journey_track": self.sheet.get_track("journey") is not None,
+                 "has_vow_track": self.sheet.get_track("vow") is not None}
+        try:
+            return self.engine.expr.eval_bool(move.requires, scope)
+        except Exception:
+            return True

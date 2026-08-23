@@ -58,7 +58,7 @@ def _find_effects(effects, predicate, path=()):
         if e.get("op") == "choose":
             for opt in e.get("options", []):
                 yield from _find_effects(opt.get("effects", []), predicate)
-        if e.get("op") == "grant_option":
+        if e.get("op") in ("grant_option", "invoke_move"):
             for key in ("on_hit", "on_miss"):
                 yield from _find_effects(e.get(key, []), predicate)
 
@@ -107,14 +107,21 @@ def mut_table_boundary(data, rng) -> Optional[Mutation]:
 
 
 def mut_branch_dropped(data, rng) -> Optional[Mutation]:
-    """A grant's conditional effects removed."""
+    """
+    Conditional effects removed from whichever op carries them.
+
+    Both `grant_option` and `invoke_move` take on_hit/on_miss — Turn the Tide
+    moved from the first to the second when its deferred encoding was corrected
+    to an immediate invocation, and a mutation that only knew about grants
+    silently stopped applying.
+    """
     spots = []
     for move in _moves(data):
-        groups = [move.get("always", [])] + [o.get("effects", [])
-                                             for o in move.get("outcomes", {}).values()]
+        groups = [move.get("setup", []), move.get("always", [])]
+        groups += [o.get("effects", []) for o in move.get("outcomes", {}).values()]
         for group in groups:
             for container, i in _find_effects(
-                    group, lambda e: e.get("op") == "grant_option"
+                    group, lambda e: e.get("op") in ("grant_option", "invoke_move")
                     and (e.get("on_hit") or e.get("on_miss"))):
                 spots.append((move["id"], container, i))
     if not spots:
@@ -122,7 +129,8 @@ def mut_branch_dropped(data, rng) -> Optional[Mutation]:
     move_id, container, i = rng.choice(spots)
     container[i]["on_hit"] = []
     container[i]["on_miss"] = []
-    return Mutation("branch_dropped", move_id, "grant conditional effects removed")
+    return Mutation("branch_dropped", move_id,
+                    f"{container[i]['op']} conditional effects removed")
 
 
 def mut_choice_collapsed(data, rng) -> Optional[Mutation]:
