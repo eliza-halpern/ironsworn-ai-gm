@@ -166,7 +166,9 @@
         "method": "hand",
         "source": "SRD:1365",
         "confidence": 1.0
-      }
+      },
+      "requires": "initiative",
+      "requires_text": "You must have initiative to Strike. Clash instead, or Secure an Advantage."
     },
     {
       "id": "clash",
@@ -269,7 +271,9 @@
         "method": "hand",
         "source": "SRD:1387",
         "confidence": 1.0
-      }
+      },
+      "requires": "not initiative",
+      "requires_text": "Clash is for when your foe has initiative. Strike instead."
     },
     {
       "id": "turn_the_tide",
@@ -413,7 +417,9 @@
         "method": "hand",
         "source": "SRD:1428",
         "confidence": 1.0
-      }
+      },
+      "requires": "has_combat_track",
+      "requires_text": "There is no fight to end."
     },
     {
       "id": "battle",

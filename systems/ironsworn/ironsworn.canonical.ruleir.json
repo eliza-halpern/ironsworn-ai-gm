@@ -170,6 +170,9 @@
       "to_the_death": false,
       "dead": false,
       "lost": false
+    },
+    "derived": {
+      "harm": "1 if weapon == 'unarmed' else (2 if weapon == 'deadly' else 1)"
     }
   },
   "resolution": [

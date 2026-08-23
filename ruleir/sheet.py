@@ -139,19 +139,35 @@ class Sheet:
                 return r
         raise SheetError(f"unknown resource {key!r}")
 
-    def _eval_context(self) -> Dict[str, Any]:
-        return {
+    def eval_context(self, include_derived: bool = True) -> Dict[str, Any]:
+        ctx: Dict[str, Any] = {
             **self.stats,
             **self.resources,
+            **{k: v for k, v in self.flags.items()
+               if isinstance(v, (int, float, bool, str))},
             "conditions": sorted(self.conditions),
             "stats": dict(self.stats),
         }
+        if include_derived:
+            ctx.update(self.derived_values(ctx))
+        return ctx
+
+    def derived_values(self, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Evaluate the schema's derived expressions against the live sheet."""
+        scope = base if base is not None else self.eval_context(include_derived=False)
+        out: Dict[str, Any] = {}
+        for name, expression in self.schema.derived.items():
+            try:
+                out[name] = self.expr.evaluate(expression, {**scope, **out}).value
+            except Exception as exc:
+                raise SheetError(f"derived value {name!r} failed: {exc}") from exc
+        return out
 
     def resource_max(self, key: str) -> int:
         """Effective maximum, honouring any max_expr (SRD:232 for momentum)."""
         rd = self._resource_def(key)
         if rd.max_expr:
-            return int(self.expr.eval_int(rd.max_expr, self._eval_context()).value)
+            return int(self.expr.eval_int(rd.max_expr, self.eval_context()).value)
         return rd.max
 
     def resource_reset(self, key: str) -> int:
@@ -164,7 +180,7 @@ class Sheet:
         """
         rd = self._resource_def(key)
         if rd.reset_expr:
-            return int(self.expr.eval_int(rd.reset_expr, self._eval_context()).value)
+            return int(self.expr.eval_int(rd.reset_expr, self.eval_context()).value)
         return rd.reset if rd.reset is not None else rd.default
 
     # ── reads ───────────────────────────────────────────────────────

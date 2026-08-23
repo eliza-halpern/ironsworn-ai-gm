@@ -9,44 +9,116 @@
         "text": "When you attempt something risky or react to an imminent threat, envision your action and roll.",
         "method": "player_choice",
         "roll_options": [
-          { "using": "stat", "stat": "edge", "text": "With speed, agility, or precision" },
-          { "using": "stat", "stat": "heart", "text": "With charm, loyalty, or courage" },
-          { "using": "stat", "stat": "iron", "text": "With aggressive action, forceful defense, strength, or endurance" },
-          { "using": "stat", "stat": "shadow", "text": "With deception, stealth, or trickery" },
-          { "using": "stat", "stat": "wits", "text": "With expertise, insight, or observation" }
+          {
+            "using": "stat",
+            "stat": "edge",
+            "text": "With speed, agility, or precision"
+          },
+          {
+            "using": "stat",
+            "stat": "heart",
+            "text": "With charm, loyalty, or courage"
+          },
+          {
+            "using": "stat",
+            "stat": "iron",
+            "text": "With aggressive action, forceful defense, strength, or endurance"
+          },
+          {
+            "using": "stat",
+            "stat": "shadow",
+            "text": "With deception, stealth, or trickery"
+          },
+          {
+            "using": "stat",
+            "stat": "wits",
+            "text": "With expertise, insight, or observation"
+          }
         ]
       },
       "resolution": "action_roll",
       "outcomes": {
         "strong_hit": {
           "text": "You are successful. Take +1 momentum.",
-          "effects": [{ "op": "adjust", "target": "momentum", "value": 1 }]
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ]
         },
         "weak_hit": {
           "text": "You succeed, but face a troublesome cost. Choose one.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "You succeed, but face a troublesome cost. Choose one.",
-            "options": [
-              { "label": "You are delayed, lose advantage, or face a new danger: Suffer -1 momentum.",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": -1 }] },
-              { "label": "You are tired or hurt: Endure Harm (1 harm).",
-                "effects": [{ "op": "invoke_move", "move": "endure_harm", "args": { "value": 1 } }] },
-              { "label": "You are dispirited or afraid: Endure Stress (1 stress).",
-                "effects": [{ "op": "invoke_move", "move": "endure_stress", "args": { "value": 1 } }] },
-              { "label": "You sacrifice resources: Suffer -1 supply.",
-                "effects": [{ "op": "adjust", "target": "supply", "value": -1 }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "You succeed, but face a troublesome cost. Choose one.",
+              "options": [
+                {
+                  "label": "You are delayed, lose advantage, or face a new danger: Suffer -1 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": -1
+                    }
+                  ]
+                },
+                {
+                  "label": "You are tired or hurt: Endure Harm (1 harm).",
+                  "effects": [
+                    {
+                      "op": "invoke_move",
+                      "move": "endure_harm",
+                      "args": {
+                        "value": 1
+                      }
+                    }
+                  ]
+                },
+                {
+                  "label": "You are dispirited or afraid: Endure Stress (1 stress).",
+                  "effects": [
+                    {
+                      "op": "invoke_move",
+                      "move": "endure_stress",
+                      "args": {
+                        "value": 1
+                      }
+                    }
+                  ]
+                },
+                {
+                  "label": "You sacrifice resources: Suffer -1 supply.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": -1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
         "miss": {
           "text": "You fail, or your progress is undermined by a dramatic and costly turn of events. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:909", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:909",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "secure_an_advantage",
       "name": "Secure an Advantage",
@@ -55,40 +127,93 @@
         "text": "When you assess a situation, make preparations, or attempt to gain leverage, envision your action and roll.",
         "method": "player_choice",
         "roll_options": [
-          { "using": "stat", "stat": "edge", "text": "With speed, agility, or precision" },
-          { "using": "stat", "stat": "heart", "text": "With charm, loyalty, or courage" },
-          { "using": "stat", "stat": "iron", "text": "With aggressive action, forceful defense, strength, or endurance" },
-          { "using": "stat", "stat": "shadow", "text": "With deception, stealth, or trickery" },
-          { "using": "stat", "stat": "wits", "text": "With expertise, insight, or observation" }
+          {
+            "using": "stat",
+            "stat": "edge",
+            "text": "With speed, agility, or precision"
+          },
+          {
+            "using": "stat",
+            "stat": "heart",
+            "text": "With charm, loyalty, or courage"
+          },
+          {
+            "using": "stat",
+            "stat": "iron",
+            "text": "With aggressive action, forceful defense, strength, or endurance"
+          },
+          {
+            "using": "stat",
+            "stat": "shadow",
+            "text": "With deception, stealth, or trickery"
+          },
+          {
+            "using": "stat",
+            "stat": "wits",
+            "text": "With expertise, insight, or observation"
+          }
         ]
       },
       "resolution": "action_roll",
       "outcomes": {
         "strong_hit": {
           "text": "You gain advantage. Choose one.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "You gain advantage. Choose one.",
-            "options": [
-              { "label": "Take control: Make another move now (not a progress move); when you do, add +1.",
-                "effects": [{ "op": "grant_option", "id": "advantage", "adds": 1, "expires_after": 1 }] },
-              { "label": "Prepare to act: Take +2 momentum.",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": 2 }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "You gain advantage. Choose one.",
+              "options": [
+                {
+                  "label": "Take control: Make another move now (not a progress move); when you do, add +1.",
+                  "effects": [
+                    {
+                      "op": "grant_option",
+                      "id": "advantage",
+                      "adds": 1,
+                      "expires_after": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Prepare to act: Take +2 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
         "weak_hit": {
           "text": "Your advantage is short-lived. Take +1 momentum.",
-          "effects": [{ "op": "adjust", "target": "momentum", "value": 1 }]
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ]
         },
         "miss": {
           "text": "You fail or your assumptions betray you. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:938", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:938",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "gather_information",
       "name": "Gather Information",
@@ -96,26 +221,51 @@
       "trigger": {
         "text": "When you search an area, ask questions, conduct an investigation, or follow a track, roll +wits. If you act within a community or ask questions of a person with whom you share a bond, add +1.",
         "method": "player_choice",
-        "roll_options": [{ "using": "stat", "stat": "wits" }]
+        "roll_options": [
+          {
+            "using": "stat",
+            "stat": "wits"
+          }
+        ]
       },
       "resolution": "action_roll",
       "outcomes": {
         "strong_hit": {
           "text": "You discover something helpful and specific. The path you must follow or action you must take to make progress is made clear. Envision what you learn, and take +2 momentum.",
-          "effects": [{ "op": "adjust", "target": "momentum", "value": 2 }]
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 2
+            }
+          ]
         },
         "weak_hit": {
           "text": "The information complicates your quest or introduces a new danger. Envision what you discover, and take +1 momentum.",
-          "effects": [{ "op": "adjust", "target": "momentum", "value": 1 }]
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ]
         },
         "miss": {
           "text": "Your investigation unearths a dire threat or reveals an unwelcome truth that undermines your quest. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:967", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:967",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "heal",
       "name": "Heal",
@@ -124,8 +274,15 @@
         "text": "When you treat an injury or ailment, roll +wits. If you are mending your own wounds, roll +wits or +iron, whichever is lower.",
         "method": "player_choice",
         "roll_options": [
-          { "using": "stat", "stat": "wits" },
-          { "using": "stat", "stat": "iron", "text": "When mending your own wounds, use whichever of wits or iron is lower" }
+          {
+            "using": "stat",
+            "stat": "wits"
+          },
+          {
+            "using": "stat",
+            "stat": "iron",
+            "text": "When mending your own wounds, use whichever of wits or iron is lower"
+          }
         ]
       },
       "resolution": "action_roll",
@@ -133,31 +290,73 @@
         "strong_hit": {
           "text": "Your care is helpful. If you (or the ally under your care) have the wounded condition, you may clear it. Then, take or give up to +2 health.",
           "effects": [
-            { "op": "remove_condition", "condition": "wounded" },
-            { "op": "adjust", "target": "health", "value": 2 }
+            {
+              "op": "remove_condition",
+              "condition": "wounded"
+            },
+            {
+              "op": "adjust",
+              "target": "health",
+              "value": 2
+            }
           ]
         },
         "weak_hit": {
           "text": "As above, but you must suffer -1 supply or -1 momentum (your choice).",
           "effects": [
-            { "op": "remove_condition", "condition": "wounded" },
-            { "op": "adjust", "target": "health", "value": 2 },
-            { "op": "choose",
+            {
+              "op": "remove_condition",
+              "condition": "wounded"
+            },
+            {
+              "op": "adjust",
+              "target": "health",
+              "value": 2
+            },
+            {
+              "op": "choose",
               "prompt": "You must suffer -1 supply or -1 momentum.",
               "options": [
-                { "label": "-1 supply", "effects": [{ "op": "adjust", "target": "supply", "value": -1 }] },
-                { "label": "-1 momentum", "effects": [{ "op": "adjust", "target": "momentum", "value": -1 }] }
-              ] }
+                {
+                  "label": "-1 supply",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": -1
+                    }
+                  ]
+                },
+                {
+                  "label": "-1 momentum",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": -1
+                    }
+                  ]
+                }
+              ]
+            }
           ]
         },
         "miss": {
           "text": "Your aid is ineffective. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:987", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:987",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "resupply",
       "name": "Resupply",
@@ -165,38 +364,88 @@
       "trigger": {
         "text": "When you hunt, forage, or scavenge, roll +wits. If you have the unprepared condition marked, you can't resupply.",
         "method": "player_choice",
-        "roll_options": [{ "using": "stat", "stat": "wits" }]
+        "roll_options": [
+          {
+            "using": "stat",
+            "stat": "wits"
+          }
+        ]
       },
       "resolution": "action_roll",
       "outcomes": {
         "strong_hit": {
           "text": "You bolster your resources. Take +2 supply.",
-          "effects": [{ "op": "adjust", "target": "supply", "value": 2 }]
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "supply",
+              "value": 2
+            }
+          ]
         },
         "weak_hit": {
           "text": "Take up to +2 supply, but suffer -1 momentum for each.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "Take up to +2 supply, but suffer -1 momentum for each.",
-            "options": [
-              { "label": "+2 supply, -2 momentum",
-                "effects": [{ "op": "adjust", "target": "supply", "value": 2 },
-                            { "op": "adjust", "target": "momentum", "value": -2 }] },
-              { "label": "+1 supply, -1 momentum",
-                "effects": [{ "op": "adjust", "target": "supply", "value": 1 },
-                            { "op": "adjust", "target": "momentum", "value": -1 }] },
-              { "label": "Take nothing", "effects": [] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "Take up to +2 supply, but suffer -1 momentum for each.",
+              "options": [
+                {
+                  "label": "+2 supply, -2 momentum",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": 2
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": -2
+                    }
+                  ]
+                },
+                {
+                  "label": "+1 supply, -1 momentum",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": 1
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": -1
+                    }
+                  ]
+                },
+                {
+                  "label": "Take nothing",
+                  "effects": []
+                }
+              ]
+            }
+          ]
         },
         "miss": {
           "text": "You find nothing helpful. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1005", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1005",
+        "confidence": 1.0
+      },
+      "requires": "'unprepared' not in conditions",
+      "requires_text": "You are unprepared and cannot resupply. Seek help in a community (Sojourn)."
     },
-
     {
       "id": "make_camp",
       "name": "Make Camp",
@@ -204,60 +453,173 @@
       "trigger": {
         "text": "When you rest and recover for several hours in the wild, roll +supply.",
         "method": "player_choice",
-        "roll_options": [{ "using": "resource", "resource": "supply" }]
+        "roll_options": [
+          {
+            "using": "resource",
+            "resource": "supply"
+          }
+        ]
       },
       "resolution": "action_roll",
       "outcomes": {
         "strong_hit": {
           "text": "You and your allies may each choose two.",
-          "effects": [{
-            "op": "choose", "count": 2,
-            "prompt": "Choose two (you may not select an option more than once).",
-            "options": [
-              { "label": "Recuperate: Take +1 health for you and any companions.",
-                "effects": [{ "op": "adjust", "target": "health", "value": 1 }] },
-              { "label": "Partake: Suffer -1 supply and take +1 health.",
-                "effects": [{ "op": "adjust", "target": "supply", "value": -1 },
-                            { "op": "adjust", "target": "health", "value": 1 }] },
-              { "label": "Relax: Take +1 spirit.",
-                "effects": [{ "op": "adjust", "target": "spirit", "value": 1 }] },
-              { "label": "Focus: Take +1 momentum.",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": 1 }] },
-              { "label": "Prepare: When you break camp, add +1 if you Undertake a Journey.",
-                "effects": [{ "op": "grant_option", "id": "prepared",
-                              "adds": 1, "applies_to": ["undertake_a_journey"], "expires_after": 1 }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "count": 2,
+              "prompt": "Choose two (you may not select an option more than once).",
+              "options": [
+                {
+                  "label": "Recuperate: Take +1 health for you and any companions.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Partake: Suffer -1 supply and take +1 health.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": -1
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Relax: Take +1 spirit.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "spirit",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Focus: Take +1 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Prepare: When you break camp, add +1 if you Undertake a Journey.",
+                  "effects": [
+                    {
+                      "op": "grant_option",
+                      "id": "prepared",
+                      "adds": 1,
+                      "applies_to": [
+                        "undertake_a_journey"
+                      ],
+                      "expires_after": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
         "weak_hit": {
           "text": "Choose one.",
-          "effects": [{
-            "op": "choose", "count": 1,
-            "prompt": "Choose one.",
-            "options": [
-              { "label": "Recuperate: Take +1 health for you and any companions.",
-                "effects": [{ "op": "adjust", "target": "health", "value": 1 }] },
-              { "label": "Partake: Suffer -1 supply and take +1 health.",
-                "effects": [{ "op": "adjust", "target": "supply", "value": -1 },
-                            { "op": "adjust", "target": "health", "value": 1 }] },
-              { "label": "Relax: Take +1 spirit.",
-                "effects": [{ "op": "adjust", "target": "spirit", "value": 1 }] },
-              { "label": "Focus: Take +1 momentum.",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": 1 }] },
-              { "label": "Prepare: When you break camp, add +1 if you Undertake a Journey.",
-                "effects": [{ "op": "grant_option", "id": "prepared",
-                              "adds": 1, "applies_to": ["undertake_a_journey"], "expires_after": 1 }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "count": 1,
+              "prompt": "Choose one.",
+              "options": [
+                {
+                  "label": "Recuperate: Take +1 health for you and any companions.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Partake: Suffer -1 supply and take +1 health.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": -1
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Relax: Take +1 spirit.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "spirit",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Focus: Take +1 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Prepare: When you break camp, add +1 if you Undertake a Journey.",
+                  "effects": [
+                    {
+                      "op": "grant_option",
+                      "id": "prepared",
+                      "adds": 1,
+                      "applies_to": [
+                        "undertake_a_journey"
+                      ],
+                      "expires_after": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
         "miss": {
           "text": "You take no comfort. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1021", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1021",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "undertake_a_journey",
       "name": "Undertake a Journey",
@@ -265,40 +627,84 @@
       "trigger": {
         "text": "When you travel across hazardous or unfamiliar lands, first set the rank of your journey. Then, for each segment of your journey, roll +wits. If you are setting off from a community with which you share a bond, add +1 to your initial roll.",
         "method": "player_choice",
-        "roll_options": [{ "using": "stat", "stat": "wits" }]
+        "roll_options": [
+          {
+            "using": "stat",
+            "stat": "wits"
+          }
+        ]
       },
       "resolution": "action_roll",
       "outcomes": {
         "strong_hit": {
           "text": "You reach a waypoint. If the waypoint is unknown to you, envision it. Then, choose one.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "You reach a waypoint. Choose one.",
-            "options": [
-              { "label": "You make good use of your resources: Mark progress.",
-                "effects": [{ "op": "mark_progress", "track_type": "journey" }] },
-              { "label": "You move at speed: Mark progress and take +1 momentum, but suffer -1 supply.",
-                "effects": [{ "op": "mark_progress", "track_type": "journey" },
-                            { "op": "adjust", "target": "momentum", "value": 1 },
-                            { "op": "adjust", "target": "supply", "value": -1 }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "You reach a waypoint. Choose one.",
+              "options": [
+                {
+                  "label": "You make good use of your resources: Mark progress.",
+                  "effects": [
+                    {
+                      "op": "mark_progress",
+                      "track_type": "journey"
+                    }
+                  ]
+                },
+                {
+                  "label": "You move at speed: Mark progress and take +1 momentum, but suffer -1 supply.",
+                  "effects": [
+                    {
+                      "op": "mark_progress",
+                      "track_type": "journey"
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "supply",
+                      "value": -1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
         "weak_hit": {
           "text": "You reach a waypoint and mark progress, but suffer -1 supply.",
           "effects": [
-            { "op": "mark_progress", "track_type": "journey" },
-            { "op": "adjust", "target": "supply", "value": -1 }
+            {
+              "op": "mark_progress",
+              "track_type": "journey"
+            },
+            {
+              "op": "adjust",
+              "target": "supply",
+              "value": -1
+            }
           ]
         },
         "miss": {
           "text": "You are waylaid by a perilous event. Pay the Price. You do not mark progress on a miss.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1045", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1045",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "reach_your_destination",
       "name": "Reach Your Destination",
@@ -306,34 +712,72 @@
       "trigger": {
         "text": "When your journey comes to an end, roll the challenge dice and compare to your progress. Momentum is ignored on this roll.",
         "method": "player_choice",
-        "roll_options": [{ "using": "progress", "track_type": "journey" }]
+        "roll_options": [
+          {
+            "using": "progress",
+            "track_type": "journey"
+          }
+        ]
       },
       "resolution": "progress_roll",
       "outcomes": {
         "strong_hit": {
           "text": "The situation at your destination favors you. Choose one.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "The situation at your destination favors you. Choose one.",
-            "options": [
-              { "label": "Make another move now (not a progress move), and add +1.",
-                "effects": [{ "op": "grant_option", "id": "favorable_arrival", "adds": 1, "expires_after": 1 }] },
-              { "label": "Take +1 momentum.",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": 1 }] }
-            ]
-          },
-          { "op": "clear_progress", "track_type": "journey" }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "The situation at your destination favors you. Choose one.",
+              "options": [
+                {
+                  "label": "Make another move now (not a progress move), and add +1.",
+                  "effects": [
+                    {
+                      "op": "grant_option",
+                      "id": "favorable_arrival",
+                      "adds": 1,
+                      "expires_after": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Take +1 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "clear_progress",
+              "track_type": "journey"
+            }
+          ]
         },
         "weak_hit": {
           "text": "You arrive but face an unforeseen hazard or complication. Envision what you find.",
-          "effects": [{ "op": "clear_progress", "track_type": "journey" }]
+          "effects": [
+            {
+              "op": "clear_progress",
+              "track_type": "journey"
+            }
+          ]
         },
         "miss": {
           "text": "You have gone hopelessly astray, your objective is lost to you, or you were misled about your destination. If your journey continues, clear all but one filled progress, and raise the journey's rank by one (if not already epic).",
           "effects": []
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1120", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1120",
+        "confidence": 1.0
+      },
+      "requires": "has_journey_track",
+      "requires_text": "You are not on a journey."
     }
   ]
 }

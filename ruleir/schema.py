@@ -135,6 +135,11 @@ class SheetSchema(_Base):
     # Simple typed fields with no track semantics, e.g. Ironsworn's initiative
     # boolean (SRD:1365) or a weapon class.
     flags: Dict[str, Any] = Field(default_factory=dict)
+    # Values computed from the rest of the sheet, as expressions. Keeps
+    # system-specific arithmetic out of the runtime: Ironsworn's harm is
+    # "2 if weapon == 'deadly' else 1" (SRD:396), which a d20 system would
+    # simply not declare.
+    derived: Dict[str, str] = Field(default_factory=dict)
 
     def stat_ids(self) -> List[str]:
         return [s.id for s in self.stats]
@@ -336,6 +341,11 @@ class Move(_Base):
     trigger: Trigger = Field(default_factory=Trigger)
     # None means the move resolves with no roll (Pay the Price, Advance).
     resolution: Optional[str] = None
+    # An expression that must hold for the move to be legal. Ironsworn's Strike
+    # requires initiative and Clash requires the foe to have it (SRD:1365,
+    # SRD:1387); without this, tracking initiative would be decorative.
+    requires: Optional[str] = None
+    requires_text: Optional[str] = None   # what to tell the player when it fails
     outcomes: Dict[str, Outcome] = Field(default_factory=dict)
     # Effects applied before the roll, e.g. Enter the Fray creating a foe track.
     setup: List[Effect] = Field(default_factory=list)

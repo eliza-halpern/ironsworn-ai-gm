@@ -8,35 +8,72 @@
       "trigger": {
         "text": "When you swear upon iron to complete a quest, write your vow and give the quest a rank. Then, roll +heart. If you make this vow to a person or community with whom you share a bond, add +1.",
         "method": "player_choice",
-        "roll_options": [{ "using": "stat", "stat": "heart" }]
+        "roll_options": [
+          {
+            "using": "stat",
+            "stat": "heart"
+          }
+        ]
       },
       "resolution": "action_roll",
       "outcomes": {
         "strong_hit": {
           "text": "You are emboldened and it is clear what you must do next. Take +2 momentum.",
-          "effects": [{ "op": "adjust", "target": "momentum", "value": 2 }]
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 2
+            }
+          ]
         },
         "weak_hit": {
           "text": "You are determined but begin your quest with more questions than answers. Take +1 momentum, and envision what you do to find a path forward.",
-          "effects": [{ "op": "adjust", "target": "momentum", "value": 1 }]
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ]
         },
         "miss": {
           "text": "You face a significant obstacle before you can begin your quest. Envision what stands in your way, and choose one.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "A significant obstacle stands in your way. Choose one.",
-            "options": [
-              { "label": "You press on: Suffer -2 momentum, and do what you must to overcome this obstacle.",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": -2 }] },
-              { "label": "You give up: Forsake Your Vow.",
-                "effects": [{ "op": "invoke_move", "move": "forsake_your_vow" }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "A significant obstacle stands in your way. Choose one.",
+              "options": [
+                {
+                  "label": "You press on: Suffer -2 momentum, and do what you must to overcome this obstacle.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": -2
+                    }
+                  ]
+                },
+                {
+                  "label": "You give up: Forsake Your Vow.",
+                  "effects": [
+                    {
+                      "op": "invoke_move",
+                      "move": "forsake_your_vow"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1768", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1768",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "reach_a_milestone",
       "name": "Reach a Milestone",
@@ -47,11 +84,19 @@
         "roll_options": []
       },
       "resolution": null,
-      "always": [{ "op": "mark_progress", "track_type": "vow" }],
+      "always": [
+        {
+          "op": "mark_progress",
+          "track_type": "vow"
+        }
+      ],
       "outcomes": {},
-      "provenance": { "method": "hand", "source": "SRD:1797", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1797",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "fulfill_your_vow",
       "name": "Fulfill Your Vow",
@@ -59,39 +104,75 @@
       "trigger": {
         "text": "When you achieve what you believe to be the fulfillment of your vow, roll the challenge dice and compare to your progress. Momentum is ignored on this roll.",
         "method": "player_choice",
-        "roll_options": [{ "using": "progress", "track_type": "vow" }]
+        "roll_options": [
+          {
+            "using": "progress",
+            "track_type": "vow"
+          }
+        ]
       },
       "resolution": "progress_roll",
       "outcomes": {
         "strong_hit": {
           "text": "Your quest is complete. Mark experience (troublesome=1; dangerous=2; formidable=3; extreme=4; epic=5).",
-          "effects": [{ "op": "clear_progress", "track_type": "vow" }]
+          "effects": [
+            {
+              "op": "clear_progress",
+              "track_type": "vow"
+            }
+          ]
         },
         "weak_hit": {
           "text": "There is more to be done or you realize the truth of your quest. Mark experience (troublesome=0; dangerous=1; formidable=2; extreme=3; epic=4). You may Swear an Iron Vow to set things right. If you do, add +1.",
           "effects": [
-            { "op": "clear_progress", "track_type": "vow" },
-            { "op": "grant_option", "id": "set_things_right", "adds": 1,
-              "applies_to": ["swear_an_iron_vow"], "expires_after": 1 }
+            {
+              "op": "clear_progress",
+              "track_type": "vow"
+            },
+            {
+              "op": "grant_option",
+              "id": "set_things_right",
+              "adds": 1,
+              "applies_to": [
+                "swear_an_iron_vow"
+              ],
+              "expires_after": 1
+            }
           ]
         },
         "miss": {
           "text": "Your quest is undone. Envision what happens, and choose one.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "Your quest is undone. Choose one.",
-            "options": [
-              { "label": "You recommit: Clear all but one filled progress, and raise the quest's rank by one (if not already epic).",
-                "effects": [] },
-              { "label": "You give up: Forsake Your Vow.",
-                "effects": [{ "op": "invoke_move", "move": "forsake_your_vow" }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "Your quest is undone. Choose one.",
+              "options": [
+                {
+                  "label": "You recommit: Clear all but one filled progress, and raise the quest's rank by one (if not already epic).",
+                  "effects": []
+                },
+                {
+                  "label": "You give up: Forsake Your Vow.",
+                  "effects": [
+                    {
+                      "op": "invoke_move",
+                      "move": "forsake_your_vow"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1815", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1815",
+        "confidence": 1.0
+      },
+      "requires": "has_vow_track",
+      "requires_text": "You have sworn no vow to fulfil."
     },
-
     {
       "id": "forsake_your_vow",
       "name": "Forsake Your Vow",
@@ -104,13 +185,25 @@
       },
       "resolution": null,
       "always": [
-        { "op": "clear_progress", "track_type": "vow" },
-        { "op": "invoke_move", "move": "endure_stress", "args": { "value": "rank_value" } }
+        {
+          "op": "clear_progress",
+          "track_type": "vow"
+        },
+        {
+          "op": "invoke_move",
+          "move": "endure_stress",
+          "args": {
+            "value": "rank_value"
+          }
+        }
       ],
       "outcomes": {},
-      "provenance": { "method": "hand", "source": "SRD:1856", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1856",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "advance",
       "name": "Advance",
@@ -121,18 +214,31 @@
         "roll_options": []
       },
       "resolution": null,
-      "always": [{
-        "op": "choose",
-        "prompt": "Spend experience.",
-        "options": [
-          { "label": "Add a new asset (3 experience).", "when": "xp_available >= 3", "effects": [] },
-          { "label": "Upgrade an asset (2 experience).", "when": "xp_available >= 2", "effects": [] }
-        ]
-      }],
+      "always": [
+        {
+          "op": "choose",
+          "prompt": "Spend experience.",
+          "options": [
+            {
+              "label": "Add a new asset (3 experience).",
+              "when": "xp_available >= 3",
+              "effects": []
+            },
+            {
+              "label": "Upgrade an asset (2 experience).",
+              "when": "xp_available >= 2",
+              "effects": []
+            }
+          ]
+        }
+      ],
       "outcomes": {},
-      "provenance": { "method": "hand", "source": "SRD:1862", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1862",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "pay_the_price",
       "name": "Pay the Price",
@@ -144,21 +250,43 @@
         "roll_options": []
       },
       "resolution": null,
-      "always": [{
-        "op": "choose",
-        "prompt": "Pay the Price. Choose one.",
-        "options": [
-          { "label": "Make the most obvious negative outcome happen.", "effects": [] },
-          { "label": "Envision two negative outcomes. Rate one as 'likely' and Ask the Oracle.",
-            "effects": [{ "op": "invoke_move", "move": "ask_the_oracle" }] },
-          { "label": "Roll on the Pay the Price table.",
-            "effects": [{ "op": "roll_table", "table": "pay_the_price" }] }
-        ]
-      }],
+      "always": [
+        {
+          "op": "choose",
+          "prompt": "Pay the Price. Choose one.",
+          "options": [
+            {
+              "label": "Make the most obvious negative outcome happen.",
+              "effects": []
+            },
+            {
+              "label": "Envision two negative outcomes. Rate one as 'likely' and Ask the Oracle.",
+              "effects": [
+                {
+                  "op": "invoke_move",
+                  "move": "ask_the_oracle"
+                }
+              ]
+            },
+            {
+              "label": "Roll on the Pay the Price table.",
+              "effects": [
+                {
+                  "op": "roll_table",
+                  "table": "pay_the_price"
+                }
+              ]
+            }
+          ]
+        }
+      ],
       "outcomes": {},
-      "provenance": { "method": "hand", "source": "SRD:1876", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1876",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "ask_the_oracle",
       "name": "Ask the Oracle",
@@ -169,47 +297,191 @@
         "roll_options": []
       },
       "resolution": null,
-      "always": [{
-        "op": "choose",
-        "prompt": "How do you consult the oracle?",
-        "options": [
-          { "label": "Draw a conclusion: decide the answer yourself.", "effects": [] },
-          { "label": "Ask a yes/no question: almost certain (11+).",
-            "effects": [{ "op": "roll_table", "table": "oracle_almost_certain" }] },
-          { "label": "Ask a yes/no question: likely (26+).",
-            "effects": [{ "op": "roll_table", "table": "oracle_likely" }] },
-          { "label": "Ask a yes/no question: fifty-fifty (51+).",
-            "effects": [{ "op": "roll_table", "table": "oracle_fifty_fifty" }] },
-          { "label": "Ask a yes/no question: unlikely (76+).",
-            "effects": [{ "op": "roll_table", "table": "oracle_unlikely" }] },
-          { "label": "Ask a yes/no question: small chance (91+).",
-            "effects": [{ "op": "roll_table", "table": "oracle_small_chance" }] }
-        ]
-      }],
+      "always": [
+        {
+          "op": "choose",
+          "prompt": "How do you consult the oracle?",
+          "options": [
+            {
+              "label": "Draw a conclusion: decide the answer yourself.",
+              "effects": []
+            },
+            {
+              "label": "Ask a yes/no question: almost certain (11+).",
+              "effects": [
+                {
+                  "op": "roll_table",
+                  "table": "oracle_almost_certain"
+                }
+              ]
+            },
+            {
+              "label": "Ask a yes/no question: likely (26+).",
+              "effects": [
+                {
+                  "op": "roll_table",
+                  "table": "oracle_likely"
+                }
+              ]
+            },
+            {
+              "label": "Ask a yes/no question: fifty-fifty (51+).",
+              "effects": [
+                {
+                  "op": "roll_table",
+                  "table": "oracle_fifty_fifty"
+                }
+              ]
+            },
+            {
+              "label": "Ask a yes/no question: unlikely (76+).",
+              "effects": [
+                {
+                  "op": "roll_table",
+                  "table": "oracle_unlikely"
+                }
+              ]
+            },
+            {
+              "label": "Ask a yes/no question: small chance (91+).",
+              "effects": [
+                {
+                  "op": "roll_table",
+                  "table": "oracle_small_chance"
+                }
+              ]
+            }
+          ]
+        }
+      ],
       "outcomes": {},
-      "provenance": { "method": "hand", "source": "SRD:1929", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1929",
+        "confidence": 1.0
+      }
     }
   ],
   "tables": [
-    { "id": "oracle_almost_certain", "name": "Ask the Oracle: Almost Certain", "dice": "1d100",
-      "rows": [{ "min": 1, "max": 10, "text": "No", "effects": [] },
-               { "min": 11, "max": 100, "text": "Yes", "effects": [] }],
-      "provenance": { "method": "hand", "source": "SRD:1940", "confidence": 1.0 } },
-    { "id": "oracle_likely", "name": "Ask the Oracle: Likely", "dice": "1d100",
-      "rows": [{ "min": 1, "max": 25, "text": "No", "effects": [] },
-               { "min": 26, "max": 100, "text": "Yes", "effects": [] }],
-      "provenance": { "method": "hand", "source": "SRD:1941", "confidence": 1.0 } },
-    { "id": "oracle_fifty_fifty", "name": "Ask the Oracle: Fifty-Fifty", "dice": "1d100",
-      "rows": [{ "min": 1, "max": 50, "text": "No", "effects": [] },
-               { "min": 51, "max": 100, "text": "Yes", "effects": [] }],
-      "provenance": { "method": "hand", "source": "SRD:1942", "confidence": 1.0 } },
-    { "id": "oracle_unlikely", "name": "Ask the Oracle: Unlikely", "dice": "1d100",
-      "rows": [{ "min": 1, "max": 75, "text": "No", "effects": [] },
-               { "min": 76, "max": 100, "text": "Yes", "effects": [] }],
-      "provenance": { "method": "hand", "source": "SRD:1943", "confidence": 1.0 } },
-    { "id": "oracle_small_chance", "name": "Ask the Oracle: Small Chance", "dice": "1d100",
-      "rows": [{ "min": 1, "max": 90, "text": "No", "effects": [] },
-               { "min": 91, "max": 100, "text": "Yes", "effects": [] }],
-      "provenance": { "method": "hand", "source": "SRD:1944", "confidence": 1.0 } }
+    {
+      "id": "oracle_almost_certain",
+      "name": "Ask the Oracle: Almost Certain",
+      "dice": "1d100",
+      "rows": [
+        {
+          "min": 1,
+          "max": 10,
+          "text": "No",
+          "effects": []
+        },
+        {
+          "min": 11,
+          "max": 100,
+          "text": "Yes",
+          "effects": []
+        }
+      ],
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1940",
+        "confidence": 1.0
+      }
+    },
+    {
+      "id": "oracle_likely",
+      "name": "Ask the Oracle: Likely",
+      "dice": "1d100",
+      "rows": [
+        {
+          "min": 1,
+          "max": 25,
+          "text": "No",
+          "effects": []
+        },
+        {
+          "min": 26,
+          "max": 100,
+          "text": "Yes",
+          "effects": []
+        }
+      ],
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1941",
+        "confidence": 1.0
+      }
+    },
+    {
+      "id": "oracle_fifty_fifty",
+      "name": "Ask the Oracle: Fifty-Fifty",
+      "dice": "1d100",
+      "rows": [
+        {
+          "min": 1,
+          "max": 50,
+          "text": "No",
+          "effects": []
+        },
+        {
+          "min": 51,
+          "max": 100,
+          "text": "Yes",
+          "effects": []
+        }
+      ],
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1942",
+        "confidence": 1.0
+      }
+    },
+    {
+      "id": "oracle_unlikely",
+      "name": "Ask the Oracle: Unlikely",
+      "dice": "1d100",
+      "rows": [
+        {
+          "min": 1,
+          "max": 75,
+          "text": "No",
+          "effects": []
+        },
+        {
+          "min": 76,
+          "max": 100,
+          "text": "Yes",
+          "effects": []
+        }
+      ],
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1943",
+        "confidence": 1.0
+      }
+    },
+    {
+      "id": "oracle_small_chance",
+      "name": "Ask the Oracle: Small Chance",
+      "dice": "1d100",
+      "rows": [
+        {
+          "min": 1,
+          "max": 90,
+          "text": "No",
+          "effects": []
+        },
+        {
+          "min": 91,
+          "max": 100,
+          "text": "Yes",
+          "effects": []
+        }
+      ],
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1944",
+        "confidence": 1.0
+      }
+    }
   ]
 }

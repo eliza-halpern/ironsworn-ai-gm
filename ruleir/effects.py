@@ -119,12 +119,12 @@ class EffectInterpreter:
         return self.expr.eval_bool(when, self._scope(sheet, context))
 
     def _scope(self, sheet: Sheet, context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-        scope: Dict[str, Any] = {
-            **sheet.stats,
-            **sheet.resources,
-            "conditions": sorted(sheet.conditions),
-            **{k: v for k, v in sheet.flags.items() if isinstance(v, (int, float, bool, str))},
-        }
+        """
+        The names an expression can see: stats, resources, flags, conditions,
+        and the schema's derived values — Ironsworn's `harm` among them, which
+        Strike's "harm + 1" depends on.
+        """
+        scope = sheet.eval_context()
         scope.update(context or {})
         return scope
 
