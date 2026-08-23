@@ -1,0 +1,446 @@
+"""
+ruleir.schema — the Rule IR: a declarative representation of an RPG system.
+
+The IR is the pivot of this project. It is simultaneously:
+
+  * the format a generic engine executes,
+  * the target an ingestion pipeline extracts into, and
+  * the artefact two implementations are diffed against.
+
+Those three jobs constrain the design. It must be executable (a closed set of
+effect ops, no embedded code), diffable (stable ids, canonical ordering), and
+extractable — which means its shape follows how rulebooks actually present
+rules (trigger, roll, outcome tiers, consequences) rather than how any
+particular engine happens to be organised.
+
+See docs/roadmap/02-phase-1-rule-ir.md for the design rationale.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+__all__ = [
+    "Layer", "Provenance", "StatDef", "ResourceDef", "ConditionDef", "RankDef",
+    "TrackConfig", "SheetSchema", "Tier", "MatchModifier", "ResolutionProfile",
+    "Effect", "AdjustEffect", "SetEffect", "AddConditionEffect", "RemoveConditionEffect",
+    "MarkProgressEffect", "ClearProgressEffect", "RollTableEffect", "InvokeMoveEffect",
+    "ChooseEffect", "ChooseOption", "GrantOptionEffect", "Outcome", "Trigger",
+    "RollOption", "Move", "TableRow", "Table", "RuleIR",
+]
+
+
+class _Base(BaseModel):
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+
+class Layer(str, Enum):
+    """
+    Which claim a definition is making.
+
+    ``canonical`` asserts what the rulebook says — falsifiable against the
+    source, and the only layer an extractor is scored on. ``house`` is a
+    deliberate rules variant. ``guards`` are agent-behaviour constraints that
+    are not game rules at all and apply across every system.
+    """
+
+    CANONICAL = "canonical"
+    HOUSE = "house"
+    GUARDS = "guards"
+
+
+class Provenance(_Base):
+    """
+    Where a node came from. Required on every canonical node.
+
+    Without this, a Phase 3 divergence cannot be triaged: there is no way to
+    tell "the extractor misread page 71" from "the extractor read it correctly
+    and encoded it wrong".
+    """
+
+    method: Literal["hand", "datasworn", "extracted"] = "hand"
+    source: Optional[str] = None          # e.g. "SRD:919" or "Ironsworn Rulebook"
+    page: Optional[int] = None
+    span: Optional[List[int]] = Field(default=None, min_length=2, max_length=2)
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+
+
+# ══════════════════════════════════════════════════════════════════
+#  Sheet — the character schema, as data
+# ══════════════════════════════════════════════════════════════════
+
+class StatDef(_Base):
+    id: str
+    name: str
+    min: int = 0
+    max: int = 5
+    default: int = 1
+    domain: Optional[str] = None          # narrative guidance for the classifier
+
+
+class ResourceDef(_Base):
+    """A track with a current value: health, spirit, supply, momentum."""
+
+    id: str
+    name: Optional[str] = None
+    min: int = 0
+    max: int = 5
+    default: int = 5
+    # Expressions, evaluated against the live sheet. Ironsworn's max momentum is
+    # "10 - count(conditions)" (SRD:232) and its reset is 2/1/0 by debility
+    # count (SRD:213) — note the reset is NOT linear.
+    max_expr: Optional[str] = None
+    reset: Optional[int] = None
+    reset_expr: Optional[str] = None
+    # Move to make when a decrease is attempted at minimum (Ironsworn: Face a
+    # Setback at -6 momentum, SRD:226).
+    on_underflow_move: Optional[str] = None
+
+
+class ConditionDef(_Base):
+    """A debility: wounded, shaken, unprepared."""
+
+    id: str
+    name: Optional[str] = None
+    escalates_to: Optional[str] = None
+    on_resource_zero: Optional[str] = None
+
+
+class RankDef(_Base):
+    id: str
+    ticks_per_mark: int
+    xp: int = 0
+    harm_inflicted: int = 0               # what a foe of this rank deals (SRD:1336)
+
+
+class TrackConfig(_Base):
+    boxes: int = 10
+    ticks_per_box: int = 4
+    ranks: List[RankDef] = Field(default_factory=list)
+
+
+class SheetSchema(_Base):
+    """
+    Replaces a hardcoded character model. Every bound the engine enforces comes
+    from here rather than from Python constants.
+    """
+
+    stats: List[StatDef] = Field(default_factory=list)
+    resources: List[ResourceDef] = Field(default_factory=list)
+    conditions: List[ConditionDef] = Field(default_factory=list)
+    tracks: TrackConfig = Field(default_factory=TrackConfig)
+    # Simple typed fields with no track semantics, e.g. Ironsworn's initiative
+    # boolean (SRD:1365) or a weapon class.
+    flags: Dict[str, Any] = Field(default_factory=dict)
+
+    def stat_ids(self) -> List[str]:
+        return [s.id for s in self.stats]
+
+    def resource_ids(self) -> List[str]:
+        return [r.id for r in self.resources]
+
+
+# ══════════════════════════════════════════════════════════════════
+#  Resolution — dice as data
+# ══════════════════════════════════════════════════════════════════
+
+class Tier(_Base):
+    """
+    One possible outcome band. Tiers are tested in order; the first whose
+    ``when`` holds wins, so a final ``when: "true"`` acts as the fallthrough.
+    """
+
+    id: str
+    when: str
+    name: Optional[str] = None
+
+
+class MatchModifier(_Base):
+    """
+    A condition that reclassifies an outcome. Ironsworn's match (SRD:157) is
+    narrative only, so ``promotes`` is empty and only ``cue`` is set — the
+    mechanical amplification the old engine applied was not a rule (D-002).
+    """
+
+    id: str
+    when: str
+    promotes: Dict[str, str] = Field(default_factory=dict)
+    cue: Optional[str] = None
+
+
+class ResolutionProfile(_Base):
+    """
+    How a roll is turned into an outcome. One profile per resolution style;
+    a system may have several (Ironsworn has an action roll and a progress roll).
+    """
+
+    id: str
+    score: str                            # e.g. "min(10, 1d6 + stat + adds)"
+    challenge: List[str] = Field(default_factory=list)   # e.g. ["1d10", "1d10"]
+    tiers: List[Tier] = Field(default_factory=list)
+    modifiers: List[MatchModifier] = Field(default_factory=list)
+    # Ironsworn ignores momentum entirely on progress rolls (SRD:288).
+    allow_momentum_burn: bool = False
+    negative_momentum_cancels_die: bool = False
+
+
+# ══════════════════════════════════════════════════════════════════
+#  Effects — a closed op vocabulary
+# ══════════════════════════════════════════════════════════════════
+
+class _EffectBase(_Base):
+    # Optional guard, evaluated against the sheet before the effect applies.
+    when: Optional[str] = None
+
+
+class AdjustEffect(_EffectBase):
+    op: Literal["adjust"] = "adjust"
+    target: str
+    value: Union[int, str]                # literal or expression
+
+
+class SetEffect(_EffectBase):
+    op: Literal["set"] = "set"
+    target: str
+    value: Union[int, bool, str]
+
+
+class AddConditionEffect(_EffectBase):
+    op: Literal["add_condition"] = "add_condition"
+    condition: str
+
+
+class RemoveConditionEffect(_EffectBase):
+    op: Literal["remove_condition"] = "remove_condition"
+    condition: str
+
+
+class MarkProgressEffect(_EffectBase):
+    op: Literal["mark_progress"] = "mark_progress"
+    track_type: str
+    track: Optional[str] = None           # None = the active track of that type
+    # Number of rank-sized marks. Ironsworn marks once per point of harm
+    # (SRD:300), so a 3-harm strike on a dangerous foe marks 3 times.
+    times: Union[int, str] = 1
+
+
+class ClearProgressEffect(_EffectBase):
+    op: Literal["clear_progress"] = "clear_progress"
+    track_type: str
+    track: Optional[str] = None
+
+
+class RollTableEffect(_EffectBase):
+    op: Literal["roll_table"] = "roll_table"
+    table: str
+    # Bind the row's result so later effects can reference it.
+    bind: Optional[str] = None
+
+
+class InvokeMoveEffect(_EffectBase):
+    op: Literal["invoke_move"] = "invoke_move"
+    move: str
+    args: Dict[str, Any] = Field(default_factory=dict)
+
+
+class ChooseOption(_Base):
+    label: str
+    effects: List["Effect"] = Field(default_factory=list)
+    when: Optional[str] = None            # option only offered if this holds
+
+
+class ChooseEffect(_EffectBase):
+    """
+    A player decision. Surfaced through the orchestrator as a human-in-the-loop
+    interrupt.
+
+    This is how the book's "choose one" outcomes stay choices instead of being
+    silently auto-resolved (D-010) — Face Danger's weak hit (SRD:921), Secure an
+    Advantage's strong hit (SRD:955), Enter the Fray's weak hit (SRD:1354).
+    """
+
+    op: Literal["choose"] = "choose"
+    prompt: str
+    options: List[ChooseOption] = Field(min_length=1)
+    count: int = 1                        # how many options the player picks
+
+
+class GrantOptionEffect(_EffectBase):
+    """
+    A fleeting bonus consumed by a later move — Secure an Advantage's "+1 to
+    your next move" (SRD:955), Turn the Tide's +1 (SRD:1414).
+    """
+
+    op: Literal["grant_option"] = "grant_option"
+    id: str
+    adds: int = 0
+    applies_to: List[str] = Field(default_factory=list)   # move ids; empty = any
+    expires_after: int = 1                                # in uses
+
+
+Effect = Annotated[
+    Union[
+        AdjustEffect, SetEffect, AddConditionEffect, RemoveConditionEffect,
+        MarkProgressEffect, ClearProgressEffect, RollTableEffect,
+        InvokeMoveEffect, ChooseEffect, GrantOptionEffect,
+    ],
+    Field(discriminator="op"),
+]
+
+ChooseOption.model_rebuild()
+
+
+# ══════════════════════════════════════════════════════════════════
+#  Moves
+# ══════════════════════════════════════════════════════════════════
+
+class RollOption(_Base):
+    """One way to roll a move: a stat, a resource, or a progress score."""
+
+    using: Literal["stat", "resource", "progress", "asset"] = "stat"
+    stat: Optional[str] = None
+    resource: Optional[str] = None
+    track_type: Optional[str] = None
+    text: Optional[str] = None            # "With speed, agility, or precision"
+
+
+class Trigger(_Base):
+    text: str = ""
+    roll_options: List[RollOption] = Field(default_factory=list)
+    method: Literal["player_choice", "highest", "lowest", "all"] = "player_choice"
+
+
+class Outcome(_Base):
+    text: str = ""
+    effects: List[Effect] = Field(default_factory=list)
+
+
+class Move(_Base):
+    id: str
+    name: str
+    category: Optional[str] = None
+    layer: Layer = Layer.CANONICAL
+    trigger: Trigger = Field(default_factory=Trigger)
+    # None means the move resolves with no roll (Pay the Price, Advance).
+    resolution: Optional[str] = None
+    outcomes: Dict[str, Outcome] = Field(default_factory=dict)
+    # Effects applied before the roll, e.g. Enter the Fray creating a foe track.
+    setup: List[Effect] = Field(default_factory=list)
+    # Effects applied on any result.
+    always: List[Effect] = Field(default_factory=list)
+    reactive: bool = False                # triggered by the system, not the player
+    provenance: Provenance = Field(default_factory=Provenance)
+
+
+# ══════════════════════════════════════════════════════════════════
+#  Tables
+# ══════════════════════════════════════════════════════════════════
+
+class TableRow(_Base):
+    min: int
+    max: int
+    text: str
+    effects: List[Effect] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_range(self):
+        if self.min > self.max:
+            raise ValueError(f"table row min {self.min} exceeds max {self.max}")
+        return self
+
+
+class Table(_Base):
+    id: str
+    name: Optional[str] = None
+    dice: str = "1d100"
+    rows: List[TableRow] = Field(default_factory=list)
+    provenance: Provenance = Field(default_factory=Provenance)
+
+    def lookup(self, roll: int) -> Optional[TableRow]:
+        for row in self.rows:
+            if row.min <= roll <= row.max:
+                return row
+        return None
+
+
+# ══════════════════════════════════════════════════════════════════
+#  Root
+# ══════════════════════════════════════════════════════════════════
+
+class RuleIR(_Base):
+    """A complete system definition, or an overlay onto one."""
+
+    ir_version: str = "0.1"
+    id: str
+    name: str
+    layer: Layer = Layer.CANONICAL
+    extends: Optional[str] = None         # base system id, for overlays
+    source: Dict[str, Any] = Field(default_factory=dict)
+
+    sheet: SheetSchema = Field(default_factory=SheetSchema)
+    resolution: List[ResolutionProfile] = Field(default_factory=list)
+    moves: List[Move] = Field(default_factory=list)
+    tables: List[Table] = Field(default_factory=list)
+
+    # ── lookups ──
+    def move(self, move_id: str) -> Optional[Move]:
+        return next((m for m in self.moves if m.id == move_id), None)
+
+    def profile(self, profile_id: str) -> Optional[ResolutionProfile]:
+        return next((p for p in self.resolution if p.id == profile_id), None)
+
+    def table(self, table_id: str) -> Optional[Table]:
+        return next((t for t in self.tables if t.id == table_id), None)
+
+    def rank(self, rank_id: str) -> Optional[RankDef]:
+        return next((r for r in self.sheet.tracks.ranks if r.id == rank_id), None)
+
+    @model_validator(mode="after")
+    def _check_references(self):
+        """
+        Referential integrity. An extracted IR will routinely reference moves and
+        profiles that were never produced; catching it at load time turns a
+        confusing runtime failure into a clear validation error.
+        """
+        profile_ids = {p.id for p in self.resolution}
+        move_ids = {m.id for m in self.moves}
+        problems: List[str] = []
+
+        for move in self.moves:
+            if move.resolution and move.resolution not in profile_ids:
+                problems.append(f"move '{move.id}' references unknown profile '{move.resolution}'")
+
+        # Overlays legitimately reference the base system's moves and tables.
+        if self.extends is None:
+            table_ids = {t.id for t in self.tables}
+            for move in self.moves:
+                for ref, kind in _collect_refs(move):
+                    if kind == "move" and ref not in move_ids:
+                        problems.append(f"move '{move.id}' invokes unknown move '{ref}'")
+                    if kind == "table" and ref not in table_ids:
+                        problems.append(f"move '{move.id}' rolls unknown table '{ref}'")
+
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
+
+
+def _walk_effects(effects: List[Any]):
+    for effect in effects:
+        yield effect
+        if isinstance(effect, ChooseEffect):
+            for option in effect.options:
+                yield from _walk_effects(option.effects)
+
+
+def _collect_refs(move: Move):
+    groups = [move.setup, move.always] + [o.effects for o in move.outcomes.values()]
+    for group in groups:
+        for effect in _walk_effects(group):
+            if isinstance(effect, InvokeMoveEffect):
+                yield effect.move, "move"
+            elif isinstance(effect, RollTableEffect):
+                yield effect.table, "table"
