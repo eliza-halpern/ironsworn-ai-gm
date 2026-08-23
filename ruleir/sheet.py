@@ -1,0 +1,362 @@
+"""
+ruleir.sheet — a character sheet whose shape comes from the IR, not from Python.
+
+Replaces core/models.py's IronswornCharacter and the bounds scattered through
+game/state.py. Every clamp, every maximum, every escalation rule is read from a
+SheetSchema, so a system with "armour class" and "spell slots" needs no code
+change to hold a character.
+
+Two corrections from the audit land here:
+
+  D-006  Momentum reset scales with debilities as 2 / 1 / 0 (SRD:213) — NOT
+         linearly. Max momentum is separately linear at 10 - count (SRD:232);
+         the old engine had max right and reset unimplemented.
+  D-005  Initiative is real state (SRD:1365), not something the LLM infers from
+         narration.
+"""
+
+from __future__ import annotations
+
+import copy
+import random
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+from ruleir.expr import ExpressionEvaluator
+from ruleir.schema import ResourceDef, RuleIR, SheetSchema
+
+__all__ = ["ProgressTrack", "Grant", "Sheet", "SheetError"]
+
+
+class SheetError(ValueError):
+    """Raised on an operation the schema does not permit."""
+
+
+@dataclass
+class ProgressTrack:
+    """
+    A row of boxes filled with ticks. Box count and ticks-per-box come from the
+    schema, so a system using clocks or a 6-segment track needs no new code.
+    """
+
+    name: str
+    rank: str
+    track_type: str = "generic"
+    ticks: int = 0
+    boxes: int = 10
+    ticks_per_box: int = 4
+    meta: Dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def max_ticks(self) -> int:
+        return self.boxes * self.ticks_per_box
+
+    @property
+    def progress_score(self) -> int:
+        """Fully filled boxes only — a partial box does not count (SRD:278)."""
+        return self.ticks // self.ticks_per_box
+
+    def mark(self, ticks: int) -> int:
+        before = self.ticks
+        self.ticks = max(0, min(self.max_ticks, self.ticks + ticks))
+        return self.ticks - before
+
+    def display(self) -> str:
+        full = self.ticks // self.ticks_per_box
+        partial = self.ticks % self.ticks_per_box
+        bar = "■" * full + ("◧" if partial else "") + "□" * (self.boxes - full - (1 if partial else 0))
+        return f"[{bar}] {full}/{self.boxes} ({self.rank})"
+
+
+@dataclass
+class Grant:
+    """A fleeting bonus awaiting a later move (SRD:955, SRD:1414)."""
+
+    id: str
+    adds: int = 0
+    applies_to: List[str] = field(default_factory=list)
+    uses_left: int = 1
+
+    def applies(self, move_id: str) -> bool:
+        return not self.applies_to or move_id in self.applies_to
+
+
+class Sheet:
+    """
+    Live character state, bounded by a SheetSchema.
+
+    Resource values, stats, conditions, flags and progress tracks all live here.
+    Nothing about Ironsworn is hardcoded; the constructor reads defaults from the
+    schema and every mutation is validated against it.
+    """
+
+    def __init__(self, schema: SheetSchema, name: str = "",
+                 rng: Optional[random.Random] = None):
+        self.schema = schema
+        self.name = name
+        self.expr = ExpressionEvaluator(rng or random.Random())
+
+        self.stats: Dict[str, int] = {s.id: s.default for s in schema.stats}
+        self.resources: Dict[str, int] = {r.id: r.default for r in schema.resources}
+        self.conditions: Set[str] = set()
+        self.flags: Dict[str, Any] = dict(schema.flags)
+        self.tracks: Dict[str, Dict[str, ProgressTrack]] = {}
+        self.grants: List[Grant] = []
+        self.xp_earned: int = 0
+        self.xp_spent: int = 0
+
+    # ── schema lookups ──────────────────────────────────────────────
+
+    def _resource_def(self, key: str) -> ResourceDef:
+        for r in self.schema.resources:
+            if r.id == key:
+                return r
+        raise SheetError(f"unknown resource {key!r}")
+
+    def _eval_context(self) -> Dict[str, Any]:
+        return {
+            **self.stats,
+            **self.resources,
+            "conditions": sorted(self.conditions),
+            "stats": dict(self.stats),
+        }
+
+    def resource_max(self, key: str) -> int:
+        """Effective maximum, honouring any max_expr (SRD:232 for momentum)."""
+        rd = self._resource_def(key)
+        if rd.max_expr:
+            return int(self.expr.eval_int(rd.max_expr, self._eval_context()).value)
+        return rd.max
+
+    def resource_reset(self, key: str) -> int:
+        """
+        Reset value, honouring reset_expr.
+
+        Ironsworn's momentum reset is 2 / 1 / 0 by debility count (SRD:213), a
+        step function rather than a linear one — expressed as a nested ternary
+        in the IR rather than as arithmetic.
+        """
+        rd = self._resource_def(key)
+        if rd.reset_expr:
+            return int(self.expr.eval_int(rd.reset_expr, self._eval_context()).value)
+        return rd.reset if rd.reset is not None else rd.default
+
+    # ── reads ───────────────────────────────────────────────────────
+
+    def get(self, key: str, default: int = 0) -> int:
+        if key in self.stats:
+            return self.stats[key]
+        if key in self.resources:
+            return self.resources[key]
+        if key in self.flags:
+            value = self.flags[key]
+            return int(value) if isinstance(value, (int, bool)) else default
+        return default
+
+    def has_condition(self, condition: str) -> bool:
+        return condition in self.conditions
+
+    # ── writes ──────────────────────────────────────────────────────
+
+    def set_resource(self, key: str, value: int) -> int:
+        rd = self._resource_def(key)
+        self.resources[key] = max(rd.min, min(self.resource_max(key), int(value)))
+        return self.resources[key]
+
+    def adjust(self, key: str, delta: int) -> Tuple[int, bool]:
+        """
+        Change a resource by *delta*, clamped to the schema.
+
+        Returns ``(new_value, underflowed)``. ``underflowed`` is True when a
+        decrease was requested at the minimum — Ironsworn turns that into the
+        Face a Setback move (SRD:226) rather than silently absorbing it.
+        """
+        if key in self.stats:
+            sd = next(s for s in self.schema.stats if s.id == key)
+            self.stats[key] = max(sd.min, min(sd.max, self.stats[key] + delta))
+            return self.stats[key], False
+
+        rd = self._resource_def(key)
+        current = self.resources[key]
+        underflowed = delta < 0 and current <= rd.min
+        self.resources[key] = max(rd.min, min(self.resource_max(key), current + delta))
+        return self.resources[key], underflowed
+
+    def set_flag(self, key: str, value: Any) -> Any:
+        self.flags[key] = value
+        return value
+
+    def add_condition(self, condition: str) -> bool:
+        """
+        Mark a condition, escalating if it is already present (wounded -> maimed).
+
+        Returns True if anything changed. Also re-clamps resources whose maximum
+        depends on the condition count.
+        """
+        known = {c.id for c in self.schema.conditions}
+        if condition not in known:
+            raise SheetError(f"unknown condition {condition!r}")
+
+        cd = next(c for c in self.schema.conditions if c.id == condition)
+        if condition in self.conditions:
+            if cd.escalates_to and cd.escalates_to not in self.conditions:
+                self.conditions.add(cd.escalates_to)
+                self._reclamp()
+                return True
+            return False
+
+        # Do not re-grant a condition the character has already escalated past.
+        if cd.escalates_to and cd.escalates_to in self.conditions:
+            return False
+
+        self.conditions.add(condition)
+        self._reclamp()
+        return True
+
+    def remove_condition(self, condition: str) -> bool:
+        if condition in self.conditions:
+            self.conditions.discard(condition)
+            self._reclamp()
+            return True
+        return False
+
+    def _reclamp(self) -> None:
+        """Re-apply maxima after a change that may have lowered them."""
+        for rd in self.schema.resources:
+            cap = self.resource_max(rd.id)
+            if self.resources[rd.id] > cap:
+                self.resources[rd.id] = cap
+
+    def check_resource_conditions(self) -> List[str]:
+        """
+        Apply conditions triggered by a resource hitting zero.
+
+        Only grants the first tier. Escalation (wounded -> maimed) belongs to the
+        suffer moves, which is why this is safe to call every turn.
+        """
+        granted: List[str] = []
+        for cd in self.schema.conditions:
+            if not cd.on_resource_zero:
+                continue
+            if self.resources.get(cd.on_resource_zero, 1) == 0:
+                if cd.id not in self.conditions and (
+                    not cd.escalates_to or cd.escalates_to not in self.conditions
+                ):
+                    self.conditions.add(cd.id)
+                    granted.append(cd.id)
+        if granted:
+            self._reclamp()
+        return granted
+
+    # ── progress tracks ─────────────────────────────────────────────
+
+    def add_track(self, track_type: str, name: str, rank: str, **meta) -> ProgressTrack:
+        cfg = self.schema.tracks
+        track = ProgressTrack(name=name, rank=rank, track_type=track_type,
+                              boxes=cfg.boxes, ticks_per_box=cfg.ticks_per_box, meta=meta)
+        self.tracks.setdefault(track_type, {})[name] = track
+        return track
+
+    def get_track(self, track_type: str, name: Optional[str] = None) -> Optional[ProgressTrack]:
+        bucket = self.tracks.get(track_type, {})
+        if not bucket:
+            return None
+        if name:
+            return bucket.get(name)
+        if len(bucket) == 1:
+            return next(iter(bucket.values()))
+        return max(bucket.values(), key=lambda t: t.ticks)
+
+    def remove_track(self, track_type: str, name: Optional[str] = None) -> Optional[ProgressTrack]:
+        bucket = self.tracks.get(track_type, {})
+        if not bucket:
+            return None
+        key = name if name else (next(iter(bucket)) if len(bucket) == 1 else None)
+        if key is None:
+            return None
+        removed = bucket.pop(key, None)
+        if not bucket:
+            self.tracks.pop(track_type, None)
+        return removed
+
+    def tracks_of(self, track_type: str) -> Dict[str, ProgressTrack]:
+        return dict(self.tracks.get(track_type, {}))
+
+    # ── grants ──────────────────────────────────────────────────────
+
+    def add_grant(self, grant: Grant) -> None:
+        self.grants.append(grant)
+
+    def consume_grants(self, move_id: str) -> int:
+        """Spend any fleeting bonuses applying to *move_id*, returning total adds."""
+        total = 0
+        remaining: List[Grant] = []
+        for grant in self.grants:
+            if grant.applies(move_id):
+                total += grant.adds
+                grant.uses_left -= 1
+                if grant.uses_left > 0:
+                    remaining.append(grant)
+            else:
+                remaining.append(grant)
+        self.grants = remaining
+        return total
+
+    # ── serialisation ───────────────────────────────────────────────
+
+    def to_dict(self) -> Dict[str, Any]:
+        """
+        A plain dict. This is deliberately the storage form: it drops straight
+        into a LangGraph TypedDict field and into a Postgres JSONB column
+        without a translation layer.
+        """
+        return {
+            "name": self.name,
+            "stats": dict(self.stats),
+            "resources": dict(self.resources),
+            "conditions": sorted(self.conditions),
+            "flags": copy.deepcopy(self.flags),
+            "xp_earned": self.xp_earned,
+            "xp_spent": self.xp_spent,
+            "tracks": {
+                ttype: {
+                    name: {
+                        "name": t.name, "rank": t.rank, "track_type": t.track_type,
+                        "ticks": t.ticks, "boxes": t.boxes,
+                        "ticks_per_box": t.ticks_per_box, "meta": copy.deepcopy(t.meta),
+                    }
+                    for name, t in bucket.items()
+                }
+                for ttype, bucket in self.tracks.items()
+            },
+            "grants": [
+                {"id": g.id, "adds": g.adds, "applies_to": list(g.applies_to),
+                 "uses_left": g.uses_left}
+                for g in self.grants
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, schema: SheetSchema, data: Dict[str, Any],
+                  rng: Optional[random.Random] = None) -> "Sheet":
+        sheet = cls(schema, name=data.get("name", ""), rng=rng)
+        sheet.stats.update(data.get("stats", {}))
+        sheet.resources.update(data.get("resources", {}))
+        sheet.conditions = set(data.get("conditions", []))
+        sheet.flags.update(data.get("flags", {}))
+        sheet.xp_earned = data.get("xp_earned", 0)
+        sheet.xp_spent = data.get("xp_spent", 0)
+        for ttype, bucket in data.get("tracks", {}).items():
+            for name, td in bucket.items():
+                sheet.tracks.setdefault(ttype, {})[name] = ProgressTrack(
+                    name=td["name"], rank=td["rank"], track_type=td.get("track_type", ttype),
+                    ticks=td.get("ticks", 0), boxes=td.get("boxes", schema.tracks.boxes),
+                    ticks_per_box=td.get("ticks_per_box", schema.tracks.ticks_per_box),
+                    meta=td.get("meta", {}),
+                )
+        sheet.grants = [Grant(**g) for g in data.get("grants", [])]
+        return sheet
+
+    @classmethod
+    def create(cls, ir: RuleIR, name: str = "", rng: Optional[random.Random] = None) -> "Sheet":
+        return cls(ir.sheet, name=name, rng=rng)

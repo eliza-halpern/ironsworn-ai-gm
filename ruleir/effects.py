@@ -1,0 +1,309 @@
+"""
+ruleir.effects — interprets the IR's nine effect ops against a Sheet.
+
+Replaces trigger_suffer_move, handle_progress_effects and apply_pay_the_price
+in agent/graph.py: roughly 600 lines of per-move Python branching become data
+plus this one interpreter.
+
+The op set is deliberately closed. A closed vocabulary is what makes an IR
+diffable (two encodings can be compared op by op) and safe (nothing executes
+except these), and it is what an extractor has to aim at.
+
+`choose` is the interesting one. The book's "choose one" outcomes are player
+decisions (SRD:921, SRD:955, SRD:1354), and the old engine auto-resolved them —
+Enter the Fray silently took +2 momentum and discarded the initiative option.
+Here a choice suspends the effect run and hands control to a chooser, which the
+orchestrator wires to a human-in-the-loop interrupt.
+"""
+
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional
+
+from ruleir.expr import ExpressionEvaluator
+from ruleir.schema import (
+    AddConditionEffect, AdjustEffect, ChooseEffect, ClearProgressEffect,
+    GrantOptionEffect, InvokeMoveEffect, MarkProgressEffect, RemoveConditionEffect,
+    RollTableEffect, RuleIR, SetEffect,
+)
+from ruleir.sheet import Grant, Sheet
+
+__all__ = ["EffectLog", "PendingChoice", "EffectInterpreter", "EffectError"]
+
+
+class EffectError(ValueError):
+    """Raised when an effect references something the system does not define."""
+
+
+@dataclass
+class EffectLog:
+    """
+    One applied effect, in a form both a player and a diff can read.
+
+    The harness compares these sequences between two engines, so the fields are
+    the semantic content of the change, not its prose.
+    """
+
+    op: str
+    target: Optional[str] = None
+    delta: Optional[int] = None
+    value: Any = None
+    message: str = ""
+    detail: Dict[str, Any] = field(default_factory=dict)
+
+    def key(self) -> tuple:
+        """Comparable identity, ignoring prose. Used by the equivalence harness."""
+        return (self.op, self.target, self.delta, self.value)
+
+
+@dataclass
+class PendingChoice:
+    """A decision the player must make before the effect run can continue."""
+
+    prompt: str
+    options: List[str]
+    count: int = 1
+    source: Optional[str] = None
+
+
+class EffectInterpreter:
+    """
+    Applies effects to a Sheet.
+
+    *chooser* resolves `choose` ops; it receives a PendingChoice and returns the
+    indices selected. *invoke_move* runs a nested move for `invoke_move` ops and
+    is called as ``invoke_move(move_id, args, depth)`` — the depth is passed so a
+    move runner can propagate it back into ``apply()``. Without that, a move that
+    invokes itself (a suffer chain, say) escapes the recursion guard entirely.
+    Both are injected so this module stays independent of the orchestrator.
+    """
+
+    MAX_DEPTH = 8
+
+    def __init__(self, ir: RuleIR, rng: Optional[random.Random] = None,
+                 chooser: Optional[Callable[[PendingChoice], List[int]]] = None,
+                 invoke_move: Optional[Callable[[str, Dict[str, Any], int], List[EffectLog]]] = None):
+        self.ir = ir
+        self.rng = rng or random.Random()
+        self.expr = ExpressionEvaluator(self.rng)
+        self.chooser = chooser or self._default_chooser
+        self.invoke_move = invoke_move
+
+    @staticmethod
+    def _default_chooser(choice: PendingChoice) -> List[int]:
+        raise EffectError(
+            f"a choice needs a chooser: {choice.prompt!r} "
+            f"({len(choice.options)} options). Wire one to the HITL interrupt."
+        )
+
+    # ── entry point ─────────────────────────────────────────────────
+
+    def apply(self, effects: List[Any], sheet: Sheet,
+              context: Optional[Dict[str, Any]] = None, depth: int = 0) -> List[EffectLog]:
+        if depth > self.MAX_DEPTH:
+            raise EffectError(f"effect chain exceeded depth {self.MAX_DEPTH}")
+
+        logs: List[EffectLog] = []
+        for effect in effects:
+            if not self._guard_passes(effect, sheet, context):
+                continue
+            logs.extend(self._apply_one(effect, sheet, context or {}, depth))
+        return logs
+
+    def _guard_passes(self, effect, sheet: Sheet, context) -> bool:
+        when = getattr(effect, "when", None)
+        if not when:
+            return True
+        return self.expr.eval_bool(when, self._scope(sheet, context))
+
+    def _scope(self, sheet: Sheet, context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        scope: Dict[str, Any] = {
+            **sheet.stats,
+            **sheet.resources,
+            "conditions": sorted(sheet.conditions),
+            **{k: v for k, v in sheet.flags.items() if isinstance(v, (int, float, bool, str))},
+        }
+        scope.update(context or {})
+        return scope
+
+    def _amount(self, value, sheet: Sheet, context) -> int:
+        if isinstance(value, bool):
+            return int(value)
+        if isinstance(value, int):
+            return value
+        return int(self.expr.eval_int(str(value), self._scope(sheet, context)).value)
+
+    # ── the nine ops ────────────────────────────────────────────────
+
+    def _apply_one(self, effect, sheet: Sheet, context: Dict[str, Any], depth: int) -> List[EffectLog]:
+        handler = self._HANDLERS.get(type(effect))
+        if handler is None:
+            raise EffectError(f"no handler for effect {type(effect).__name__}")
+        return handler(self, effect, sheet, context, depth)
+
+    def _adjust(self, e: AdjustEffect, sheet, context, depth) -> List[EffectLog]:
+        delta = self._amount(e.value, sheet, context)
+        before = sheet.get(e.target)
+        after, underflowed = sheet.adjust(e.target, delta)
+        logs = [EffectLog(op="adjust", target=e.target, delta=after - before,
+                          value=after,
+                          message=f"{e.target} {after - before:+d} -> {after}")]
+
+        # Ironsworn turns an over-drain into Face a Setback (SRD:226) rather than
+        # silently absorbing it.
+        if underflowed:
+            rd = next((r for r in sheet.schema.resources if r.id == e.target), None)
+            if rd and rd.on_underflow_move and self.invoke_move:
+                logs.append(EffectLog(op="underflow", target=e.target,
+                                      message=f"{e.target} already at minimum"))
+                logs.extend(self.invoke_move(rd.on_underflow_move,
+                                             {"amount": abs(delta)}, depth + 1))
+
+        logs.extend(self._auto_conditions(sheet))
+        return logs
+
+    def _set(self, e: SetEffect, sheet, context, depth) -> List[EffectLog]:
+        if e.target in sheet.flags or e.target not in sheet.resources:
+            value = e.value
+            if isinstance(value, str) and value not in ("true", "false"):
+                try:
+                    value = self.expr.evaluate(value, self._scope(sheet, context)).value
+                except Exception:
+                    pass
+            elif value == "true":
+                value = True
+            elif value == "false":
+                value = False
+            sheet.set_flag(e.target, value)
+            return [EffectLog(op="set", target=e.target, value=value,
+                              message=f"{e.target} = {value}")]
+
+        value = self._amount(e.value, sheet, context)
+        after = sheet.set_resource(e.target, value)
+        return [EffectLog(op="set", target=e.target, value=after,
+                          message=f"{e.target} = {after}")]
+
+    def _add_condition(self, e: AddConditionEffect, sheet, context, depth) -> List[EffectLog]:
+        before = set(sheet.conditions)
+        changed = sheet.add_condition(e.condition)
+        gained = sorted(set(sheet.conditions) - before)
+        if not changed:
+            return []
+        return [EffectLog(op="add_condition", target=c, value=True,
+                          message=f"gained condition: {c}") for c in gained]
+
+    def _remove_condition(self, e: RemoveConditionEffect, sheet, context, depth) -> List[EffectLog]:
+        if sheet.remove_condition(e.condition):
+            return [EffectLog(op="remove_condition", target=e.condition, value=False,
+                              message=f"cleared condition: {e.condition}")]
+        return []
+
+    def _mark_progress(self, e: MarkProgressEffect, sheet, context, depth) -> List[EffectLog]:
+        track = sheet.get_track(e.track_type, e.track)
+        if track is None:
+            return [EffectLog(op="mark_progress", target=e.track_type,
+                              message=f"no active {e.track_type} track")]
+
+        rank = self.ir.rank(track.rank)
+        if rank is None:
+            raise EffectError(f"unknown rank {track.rank!r} on track {track.name!r}")
+
+        # Ironsworn marks once per point of harm (SRD:300), so a 3-harm strike on
+        # a dangerous foe marks three times, not once. `times` carries the harm.
+        times = self._amount(e.times, sheet, context)
+        added = sum(track.mark(rank.ticks_per_mark) for _ in range(max(0, times)))
+        return [EffectLog(op="mark_progress", target=track.name, delta=added,
+                          value=track.progress_score,
+                          message=f"{track.name}: +{added} ticks -> {track.display()}",
+                          detail={"track_type": e.track_type, "times": times})]
+
+    def _clear_progress(self, e: ClearProgressEffect, sheet, context, depth) -> List[EffectLog]:
+        removed = sheet.remove_track(e.track_type, e.track)
+        if removed is None:
+            return []
+        return [EffectLog(op="clear_progress", target=removed.name,
+                          message=f"{removed.name}: track cleared")]
+
+    def _roll_table(self, e: RollTableEffect, sheet, context, depth) -> List[EffectLog]:
+        table = self.ir.table(e.table)
+        if table is None:
+            raise EffectError(f"unknown table {e.table!r}")
+
+        roll = int(self.expr.eval_int(table.dice, self._scope(sheet, context)).value)
+        row = table.lookup(roll)
+        if row is None:
+            return [EffectLog(op="roll_table", target=e.table, value=roll,
+                              message=f"{e.table} (d{roll}): no matching row")]
+
+        logs = [EffectLog(op="roll_table", target=e.table, value=roll,
+                          message=f"{table.name or e.table} ({roll}): {row.text}",
+                          detail={"text": row.text})]
+        # The row's own effects apply, so text and mechanics always agree (D-004).
+        nested = dict(context)
+        if e.bind:
+            nested[e.bind] = row.text
+        logs.extend(self.apply(row.effects, sheet, nested, depth + 1))
+        return logs
+
+    def _invoke_move(self, e: InvokeMoveEffect, sheet, context, depth) -> List[EffectLog]:
+        if self.invoke_move is None:
+            raise EffectError(f"cannot invoke {e.move!r}: no move runner wired")
+        if depth > self.MAX_DEPTH:
+            raise EffectError(f"effect chain exceeded depth {self.MAX_DEPTH}")
+        args = {k: self._amount(v, sheet, context) if isinstance(v, (int, str)) and k != "text" else v
+                for k, v in e.args.items()}
+        return self.invoke_move(e.move, args, depth + 1)
+
+    def _choose(self, e: ChooseEffect, sheet, context, depth) -> List[EffectLog]:
+        available = [(i, opt) for i, opt in enumerate(e.options)
+                     if not opt.when or self.expr.eval_bool(opt.when, self._scope(sheet, context))]
+        if not available:
+            return []
+
+        choice = PendingChoice(prompt=e.prompt, options=[o.label for _, o in available],
+                               count=min(e.count, len(available)))
+        picked = self.chooser(choice)
+        if isinstance(picked, int):
+            picked = [picked]
+        if not picked:
+            raise EffectError(f"chooser returned nothing for {e.prompt!r}")
+
+        logs: List[EffectLog] = []
+        for index in picked[: choice.count]:
+            if not 0 <= index < len(available):
+                raise EffectError(f"chooser returned out-of-range index {index}")
+            _, option = available[index]
+            logs.append(EffectLog(op="choose", target=option.label,
+                                  message=f"{e.prompt}: {option.label}",
+                                  detail={"prompt": e.prompt}))
+            logs.extend(self.apply(option.effects, sheet, context, depth + 1))
+        return logs
+
+    def _grant_option(self, e: GrantOptionEffect, sheet, context, depth) -> List[EffectLog]:
+        sheet.add_grant(Grant(id=e.id, adds=e.adds, applies_to=list(e.applies_to),
+                              uses_left=e.expires_after))
+        scope = ", ".join(e.applies_to) if e.applies_to else "the next move"
+        return [EffectLog(op="grant_option", target=e.id, delta=e.adds,
+                          message=f"{e.id}: +{e.adds} to {scope}")]
+
+    # ── helpers ─────────────────────────────────────────────────────
+
+    def _auto_conditions(self, sheet: Sheet) -> List[EffectLog]:
+        return [EffectLog(op="add_condition", target=c, value=True,
+                          message=f"gained condition: {c}")
+                for c in sheet.check_resource_conditions()]
+
+    _HANDLERS = {
+        AdjustEffect: _adjust,
+        SetEffect: _set,
+        AddConditionEffect: _add_condition,
+        RemoveConditionEffect: _remove_condition,
+        MarkProgressEffect: _mark_progress,
+        ClearProgressEffect: _clear_progress,
+        RollTableEffect: _roll_table,
+        InvokeMoveEffect: _invoke_move,
+        ChooseEffect: _choose,
+        GrantOptionEffect: _grant_option,
+    }
