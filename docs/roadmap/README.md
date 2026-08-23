@@ -113,6 +113,10 @@ and nothing to score against.
 - **[rules-conformance-audit.md](rules-conformance-audit.md)** — the engine checked rule by rule
   against the official SRD. 18 bugs, 6 house rules, and the correct fix order. This is the
   specification the refactor works from, and the seed of the golden Rule IR. **Start here.**
+- **[simplifications.md](simplifications.md)** — twelve structural redundancies the current design
+  hides, with measurements: one fact stated in eleven places, three overlapping serialization
+  mechanisms, a 43KB prompt that is a hand-written serialization of the IR. Mostly consequences of
+  the port rather than separate work, but they change what the port costs.
 - **[decisions.md](decisions.md)** — the audit trail. Every deliberate departure from what the old
   engine did, with its SRD citation. Phase 3's score is unfalsifiable without it: when an extractor
   disagrees with the golden IR, this file is what says whether the IR or the extractor is wrong.
