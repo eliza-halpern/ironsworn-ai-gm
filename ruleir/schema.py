@@ -28,7 +28,7 @@ __all__ = [
     "TrackConfig", "SheetSchema", "Tier", "MatchModifier", "ResolutionProfile",
     "Effect", "AdjustEffect", "SetEffect", "AddConditionEffect", "RemoveConditionEffect",
     "MarkProgressEffect", "ClearProgressEffect", "RollTableEffect", "InvokeMoveEffect",
-    "ChooseEffect", "ChooseOption", "GrantOptionEffect", "Outcome", "Trigger",
+    "ChooseEffect", "ChooseOption", "GrantOptionEffect", "Outcome", "OutcomeRule", "Trigger",
     "RollOption", "Move", "TableRow", "Table", "RuleIR",
 ]
 
@@ -98,6 +98,12 @@ class ResourceDef(_Base):
     # Move to make when a decrease is attempted at minimum (Ironsworn: Face a
     # Setback at -6 momentum, SRD:226).
     on_underflow_move: Optional[str] = None
+    # Move to make when the maximum is reached. Ironsworn resources drain toward
+    # zero; Blades stress fills toward nine and then triggers trauma. Same shape,
+    # opposite direction, and only one end of it used to be expressible (W7).
+    on_overflow_move: Optional[str] = None
+    # Value to reset to after an overflow fires (Blades: stress returns to 0).
+    overflow_reset: Optional[int] = None
 
 
 class ConditionDef(_Base):
@@ -117,9 +123,16 @@ class RankDef(_Base):
 
 
 class TrackConfig(_Base):
+    """
+    Default track geometry. A track may override it at creation — Blades clocks
+    pick 4, 6 or 8 segments per clock, where Ironsworn's are uniformly 10x4 (W6).
+    """
+
     boxes: int = 10
     ticks_per_box: int = 4
     ranks: List[RankDef] = Field(default_factory=list)
+    # Sizes a track may be created with. Empty means only the default.
+    allowed_sizes: List[int] = Field(default_factory=list)
 
 
 class SheetSchema(_Base):
@@ -135,6 +148,10 @@ class SheetSchema(_Base):
     # Simple typed fields with no track semantics, e.g. Ironsworn's initiative
     # boolean (SRD:1365) or a weapon class.
     flags: Dict[str, Any] = Field(default_factory=dict)
+    # Named axes a roll can be positioned on, beyond the outcome tier. Blades
+    # sets a position (controlled/risky/desperate) and an effect level before
+    # every action roll, and its outcome table reads both (W8).
+    axes: Dict[str, List[str]] = Field(default_factory=dict)
     # Values computed from the rest of the sheet, as expressions. Keeps
     # system-specific arithmetic out of the runtime: Ironsworn's harm is
     # "2 if weapon == 'deadly' else 1" (SRD:396), which a d20 system would
@@ -183,7 +200,11 @@ class ResolutionProfile(_Base):
     """
 
     id: str
-    score: str                            # e.g. "min(10, 1d6 + stat + adds)"
+    # A pool rolled once and exposed to every later expression as `dice`, for
+    # systems that read a set rather than a sum. Blades' critical is
+    # "count_matching(dice, 6) >= 2", which no threshold on a total can express.
+    pool: Optional[str] = None            # e.g. "pool(action_rating, 6)"
+    score: str                            # e.g. "min(10, 1d6 + stat + adds)" or "highest(dice)"
     challenge: List[str] = Field(default_factory=list)   # e.g. ["1d10", "1d10"]
     tiers: List[Tier] = Field(default_factory=list)
     modifiers: List[MatchModifier] = Field(default_factory=list)
@@ -333,6 +354,28 @@ class Outcome(_Base):
     effects: List[Effect] = Field(default_factory=list)
 
 
+class OutcomeRule(_Base):
+    """
+    One entry in a move's outcome table, selected by condition rather than by a
+    single key.
+
+    `Move.outcomes` keyed by tier encodes *outcome = f(tier)*, which is true of
+    Ironsworn and false in general. Blades in the Dark is
+    *outcome = f(tier, position)* — the tier decides whether you succeed, the
+    position decides what it costs, giving nine cells rather than three. Fate
+    resolves on a shift count. Rules are tested in order, first match wins, so a
+    system with one axis writes one condition per tier and a system with two
+    writes the product.
+
+    See docs/roadmap/second-system-findings.md (W1).
+    """
+
+    when: str                             # e.g. "tier == 'partial' and position == 'desperate'"
+    text: str = ""
+    effects: List[Effect] = Field(default_factory=list)
+    id: Optional[str] = None              # for diffing and provenance
+
+
 class Move(_Base):
     id: str
     name: str
@@ -341,6 +384,11 @@ class Move(_Base):
     trigger: Trigger = Field(default_factory=Trigger)
     # None means the move resolves with no roll (Pay the Price, Advance).
     resolution: Optional[str] = None
+    # Outcome selection by condition, for systems whose result depends on more
+    # than the tier. Checked before `outcomes`; the two are mutually exclusive
+    # in practice but both are allowed so existing single-axis systems need no
+    # change at all.
+    outcome_rules: List[OutcomeRule] = Field(default_factory=list)
     # An expression that must hold for the move to be legal. Ironsworn's Strike
     # requires initiative and Clash requires the foe to have it (SRD:1365,
     # SRD:1387); without this, tracking initiative would be decorative.

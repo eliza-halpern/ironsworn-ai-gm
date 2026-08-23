@@ -1,0 +1,454 @@
+{
+  "ir_version": "0.1",
+  "id": "blades",
+  "name": "Blades in the Dark",
+  "layer": "canonical",
+  "source": {
+    "title": "Blades in the Dark",
+    "author": "John Harper",
+    "publisher": "One Seven Design",
+    "url": "https://bladesinthedark.com/basics",
+    "license": "CC BY 3.0",
+    "attribution": "This work is based on Blades in the Dark (found at http://www.bladesinthedark.com/), product of One Seven Design, developed and authored by John Harper, and licensed for our use under the Creative Commons Attribution 3.0 Unported license (http://creativecommons.org/licenses/by/3.0/)."
+  },
+  "sheet": {
+    "stats": [
+      {
+        "id": "hunt",
+        "name": "Hunt",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      },
+      {
+        "id": "study",
+        "name": "Study",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      },
+      {
+        "id": "survey",
+        "name": "Survey",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      },
+      {
+        "id": "tinker",
+        "name": "Tinker",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      },
+      {
+        "id": "finesse",
+        "name": "Finesse",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      },
+      {
+        "id": "prowl",
+        "name": "Prowl",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      },
+      {
+        "id": "skirmish",
+        "name": "Skirmish",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      },
+      {
+        "id": "wreck",
+        "name": "Wreck",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      },
+      {
+        "id": "attune",
+        "name": "Attune",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      },
+      {
+        "id": "command",
+        "name": "Command",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      },
+      {
+        "id": "consort",
+        "name": "Consort",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      },
+      {
+        "id": "sway",
+        "name": "Sway",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      }
+    ],
+    "resources": [
+      {
+        "id": "stress",
+        "name": "Stress",
+        "min": 0,
+        "max": 9,
+        "default": 0,
+        "on_overflow_move": "take_trauma",
+        "overflow_reset": 0
+      },
+      {
+        "id": "coin",
+        "name": "Coin",
+        "min": 0,
+        "max": 4,
+        "default": 0
+      }
+    ],
+    "conditions": [
+      {
+        "id": "cold"
+      },
+      {
+        "id": "haunted"
+      },
+      {
+        "id": "obsessed"
+      },
+      {
+        "id": "paranoid"
+      },
+      {
+        "id": "reckless"
+      },
+      {
+        "id": "soft"
+      },
+      {
+        "id": "unstable"
+      },
+      {
+        "id": "vicious"
+      }
+    ],
+    "tracks": {
+      "boxes": 4,
+      "ticks_per_box": 1,
+      "allowed_sizes": [
+        4,
+        6,
+        8
+      ],
+      "ranks": []
+    },
+    "axes": {
+      "position": [
+        "controlled",
+        "risky",
+        "desperate"
+      ],
+      "effect": [
+        "limited",
+        "standard",
+        "great"
+      ]
+    },
+    "flags": {
+      "pushed": false
+    }
+  },
+  "resolution": [
+    {
+      "id": "action_roll",
+      "pool": "pool(2 if rating + bonus <= 0 else rating + bonus, 6)",
+      "score": "highest(dice) if rating + bonus > 0 else lowest(dice)",
+      "challenge": [],
+      "tiers": [
+        {
+          "id": "full",
+          "name": "Full success",
+          "when": "score >= 6"
+        },
+        {
+          "id": "partial",
+          "name": "Partial success",
+          "when": "score >= 4"
+        },
+        {
+          "id": "bad",
+          "name": "Bad outcome",
+          "when": "True"
+        }
+      ],
+      "modifiers": [
+        {
+          "id": "critical",
+          "when": "count_matching(dice, 6) >= 2 and rating + bonus > 0",
+          "promotes": {
+            "full": "critical"
+          },
+          "cue": "Critical: you do it with increased effect."
+        }
+      ],
+      "allow_momentum_burn": false,
+      "negative_momentum_cancels_die": false
+    }
+  ],
+  "moves": [
+    {
+      "id": "skirmish",
+      "name": "Skirmish",
+      "category": "action",
+      "trigger": {
+        "text": "You entangle a target in close combat so they cannot escape.",
+        "method": "player_choice",
+        "roll_options": [
+          {
+            "using": "stat",
+            "stat": "skirmish"
+          }
+        ]
+      },
+      "resolution": "action_roll",
+      "outcome_rules": [
+        {
+          "id": "critical",
+          "when": "'critical' in modifiers",
+          "text": "You do it with increased effect."
+        },
+        {
+          "id": "full",
+          "when": "tier == 'full'",
+          "text": "You do it."
+        },
+        {
+          "id": "partial@controlled",
+          "when": "tier == 'partial' and position == 'controlled'",
+          "text": "You hesitate. Withdraw, or do it with a minor consequence.",
+          "effects": [
+            {
+              "op": "set",
+              "target": "position",
+              "value": "risky"
+            }
+          ]
+        },
+        {
+          "id": "partial@risky",
+          "when": "tier == 'partial' and position == 'risky'",
+          "text": "You do it, but suffer a consequence.",
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "suffer_harm",
+              "args": {
+                "level": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "partial@desperate",
+          "when": "tier == 'partial' and position == 'desperate'",
+          "text": "You do it, but suffer serious consequences.",
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "suffer_harm",
+              "args": {
+                "level": 2
+              }
+            }
+          ]
+        },
+        {
+          "id": "bad@controlled",
+          "when": "tier == 'bad' and position == 'controlled'",
+          "text": "You falter. Press on by seizing a risky opportunity, or withdraw.",
+          "effects": [
+            {
+              "op": "set",
+              "target": "position",
+              "value": "risky"
+            }
+          ]
+        },
+        {
+          "id": "bad@risky",
+          "when": "tier == 'bad' and position == 'risky'",
+          "text": "Things go badly. You suffer harm and your position worsens.",
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "suffer_harm",
+              "args": {
+                "level": 2
+              }
+            },
+            {
+              "op": "set",
+              "target": "position",
+              "value": "desperate"
+            }
+          ]
+        },
+        {
+          "id": "bad@desperate",
+          "when": "tier == 'bad' and position == 'desperate'",
+          "text": "It's a disaster. You suffer severe harm.",
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "suffer_harm",
+              "args": {
+                "level": 3
+              }
+            }
+          ]
+        }
+      ],
+      "provenance": {
+        "method": "hand",
+        "source": "Blades SRD: Action Roll",
+        "confidence": 1.0
+      }
+    },
+    {
+      "id": "push_yourself",
+      "name": "Push Yourself",
+      "category": "special",
+      "trigger": {
+        "text": "Take 2 stress for +1d on your action roll.",
+        "roll_options": []
+      },
+      "resolution": null,
+      "always": [
+        {
+          "op": "adjust",
+          "target": "stress",
+          "value": 2
+        },
+        {
+          "op": "grant_option",
+          "id": "pushed",
+          "adds": 1,
+          "expires_after": 1
+        }
+      ],
+      "provenance": {
+        "method": "hand",
+        "source": "Blades SRD: Action Roll",
+        "confidence": 1.0
+      }
+    },
+    {
+      "id": "suffer_harm",
+      "name": "Suffer Harm",
+      "category": "consequence",
+      "reactive": true,
+      "trigger": {
+        "text": "You suffer harm at a level set by the situation.",
+        "roll_options": []
+      },
+      "resolution": null,
+      "always": [
+        {
+          "op": "adjust",
+          "target": "stress",
+          "value": "level"
+        }
+      ],
+      "provenance": {
+        "method": "hand",
+        "source": "Blades SRD: Consequences & Harm",
+        "confidence": 0.8
+      }
+    },
+    {
+      "id": "take_trauma",
+      "name": "Take Trauma",
+      "category": "consequence",
+      "reactive": true,
+      "trigger": {
+        "text": "When you mark your last stress box, you suffer trauma.",
+        "roll_options": []
+      },
+      "resolution": null,
+      "always": [
+        {
+          "op": "choose",
+          "prompt": "Circle a trauma condition.",
+          "options": [
+            {
+              "label": "Cold",
+              "effects": [
+                {
+                  "op": "add_condition",
+                  "condition": "cold"
+                }
+              ]
+            },
+            {
+              "label": "Haunted",
+              "effects": [
+                {
+                  "op": "add_condition",
+                  "condition": "haunted"
+                }
+              ]
+            },
+            {
+              "label": "Obsessed",
+              "effects": [
+                {
+                  "op": "add_condition",
+                  "condition": "obsessed"
+                }
+              ]
+            },
+            {
+              "label": "Reckless",
+              "effects": [
+                {
+                  "op": "add_condition",
+                  "condition": "reckless"
+                }
+              ]
+            },
+            {
+              "label": "Unstable",
+              "effects": [
+                {
+                  "op": "add_condition",
+                  "condition": "unstable"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "set",
+          "target": "stress",
+          "value": 0
+        }
+      ],
+      "provenance": {
+        "method": "hand",
+        "source": "Blades SRD: Stress & Trauma",
+        "confidence": 1.0
+      }
+    }
+  ],
+  "tables": []
+}

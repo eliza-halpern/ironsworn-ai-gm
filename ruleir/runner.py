@@ -62,6 +62,7 @@ class MoveResult:
     stat_used: Optional[str] = None
     adds: int = 0
     logs: List[EffectLog] = field(default_factory=list)
+    outcome_id: Optional[str] = None      # which outcome rule fired, when rules are used
     burn: Optional[BurnOption] = None
     chained: List["MoveResult"] = field(default_factory=list)
 
@@ -157,6 +158,8 @@ class MoveRunner:
 
         roll_ctx = {
             **self.sheet.eval_context(),
+            # Declared axes default to their first value unless the caller sets one.
+            **{axis: values[0] for axis, values in self.ir.sheet.axes.items() if values},
             **ctx,
             "stat": stat_value,
             "adds": adds,
@@ -182,7 +185,7 @@ class MoveRunner:
         for cue in result.resolution.cues:
             result.logs.append(EffectLog(op="cue", message=cue))
 
-        outcome = move.outcomes.get(result.tier)
+        outcome = self._select_outcome(move, result, roll_ctx)
         if outcome:
             result.logs.extend(self._interp.apply(outcome.effects, self.sheet, ctx, depth))
 
@@ -190,6 +193,28 @@ class MoveRunner:
             conditional = grant.on_hit if result.is_hit else grant.on_miss
             if conditional:
                 result.logs.extend(self._interp.apply(conditional, self.sheet, ctx, depth))
+
+    def _select_outcome(self, move: Move, result: MoveResult, roll_ctx: Dict[str, Any]):
+        """
+        Choose which outcome applies.
+
+        `outcome_rules` are tested in order against the full resolution context,
+        so a system whose result depends on more than the tier — Blades reads
+        both tier and position — can express it. Falls back to the tier-keyed
+        dict, which is what every single-axis system uses.
+        """
+        if move.outcome_rules:
+            scope = dict(roll_ctx,
+                         tier=result.tier,
+                         score=result.resolution.score if result.resolution else 0,
+                         dice=result.resolution.dice if result.resolution else [],
+                         modifiers=result.resolution.modifiers if result.resolution else [])
+            for rule in move.outcome_rules:
+                if self.engine.expr.eval_bool(rule.when, scope):
+                    result.outcome_id = rule.id or rule.when
+                    return rule
+            return None
+        return move.outcomes.get(result.tier)
 
     def _pick_roll_option(self, move: Move, ctx: Dict[str, Any]):
         """Choose which stat or track the move rolls, per its trigger method."""

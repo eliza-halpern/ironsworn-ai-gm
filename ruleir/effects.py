@@ -160,20 +160,25 @@ class EffectInterpreter:
                               detail={"scope": "companion"})]
 
         before = sheet.get(e.target)
-        after, underflowed = sheet.adjust(e.target, delta)
+        after, bounded = sheet.adjust(e.target, delta)
         logs = [EffectLog(op="adjust", target=e.target, delta=after - before,
                           value=after,
                           message=f"{e.target} {after - before:+d} -> {after}")]
 
-        # Ironsworn turns an over-drain into Face a Setback (SRD:226) rather than
-        # silently absorbing it.
-        if underflowed:
+        # A resource reaching either bound may trigger a move rather than
+        # silently clamping: Ironsworn's Face a Setback at minimum momentum
+        # (SRD:226), Blades' trauma at maximum stress.
+        if bounded:
             rd = next((r for r in sheet.schema.resources if r.id == e.target), None)
-            if rd and rd.on_underflow_move and self.invoke_move:
-                logs.append(EffectLog(op="underflow", target=e.target,
-                                      message=f"{e.target} already at minimum"))
-                logs.extend(self.invoke_move(rd.on_underflow_move,
-                                             {"amount": abs(delta)}, depth + 1))
+            if rd:
+                hook = rd.on_underflow_move if delta < 0 else rd.on_overflow_move
+                if hook and self.invoke_move:
+                    edge = "minimum" if delta < 0 else "maximum"
+                    logs.append(EffectLog(op="bound", target=e.target,
+                                          message=f"{e.target} reached its {edge}"))
+                    if delta > 0 and rd.overflow_reset is not None:
+                        sheet.set_resource(e.target, rd.overflow_reset)
+                    logs.extend(self.invoke_move(hook, {"amount": abs(delta)}, depth + 1))
 
         logs.extend(self._auto_conditions(sheet))
         return logs

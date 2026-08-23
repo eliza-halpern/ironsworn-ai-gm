@@ -127,6 +127,35 @@ format was over-fitted and needed rethinking.
 as "the extractor keeps producing outcomes we can't execute", which is a much more expensive thing
 to diagnose than a person reading the page and finding they cannot write it down.
 
+## Resolution — all nine closed
+
+| # | Wall | Fix |
+|---|---|---|
+| W1 | outcomes keyed by tier alone | `Move.outcome_rules`: an ordered list of `when` rules over the full resolution context. Ironsworn's tier-keyed dict still works untouched. |
+| W2 | dice invisible to expressions | `ResolutionProfile.pool` rolls once and binds `dice`; `count_matching`, `highest`, `lowest` added. |
+| W3 | eager substitution rolled every branch | dice rewrite to lazy **function calls**, so only the taken branch rolls. |
+| W4 | dice count could not be a variable | `pool(n, sides)` takes an expression. |
+| W5 | no keep-highest notation | `highest(pool(n, 6))`. |
+| W6 | track size a system constant | `TrackConfig.allowed_sizes`. |
+| W7 | no overflow hook | `ResourceDef.on_overflow_move` and `overflow_reset`. |
+| W8 | no way to declare an axis | `SheetSchema.axes`. |
+| W9 | zero-dice case | falls out of W3 + W4. |
+
+Blades now plays through the same `ResolutionEngine`, `EffectInterpreter` and `MoveRunner` that run
+Ironsworn, with **zero Python changes** — the Phase 4 §4.1 exit criterion. 27 tests cover the pool,
+the double-six critical, the zero-dice floor, the position axis and stress/trauma.
+
+The Ironsworn IR required **no edits at all**, which is the useful part: every change was additive.
+
+### What it cost, and what it caught
+
+Roughly a day's work against a pipeline that would otherwise have been built on a format missing
+two shape assumptions. W3 is the one that justifies the whole exercise on its own — a latent bug in
+already-shipped code that silently breaks seeded replay, invisible under Ironsworn because it has
+no branching dice expression, and directly undermining the harness's core guarantee.
+
+---
+
 ## Order of work
 
 1. **W3** first — it is a correctness bug in the existing engine, independent of Blades.

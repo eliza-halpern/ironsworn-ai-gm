@@ -1,0 +1,11 @@
+{
+  "id": "silver",
+  "name": "Silver",
+  "concept": "A Cutter who solves problems with a blade and regrets it later.",
+  "stats": { "skirmish": 3, "prowl": 2, "command": 2, "consort": 1, "wreck": 1,
+             "hunt": 0, "study": 0, "survey": 0, "tinker": 0, "finesse": 0,
+             "attune": 0, "sway": 0 },
+  "resources": { "stress": 0, "coin": 2 },
+  "conditions": [],
+  "flags": { "pushed": false }
+}

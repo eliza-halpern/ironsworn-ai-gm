@@ -36,6 +36,7 @@ class Resolution:
     tier: str
     score: int
     challenge: List[int]
+    dice: List[int] = field(default_factory=list)   # the pool, for set-based rules
     rolls: List[Roll] = field(default_factory=list)
     modifiers: List[str] = field(default_factory=list)   # e.g. ["match"]
     cues: List[str] = field(default_factory=list)        # narrative prompts
@@ -83,6 +84,15 @@ class ResolutionEngine:
 
         rolls: List[Roll] = []
         cancelled = False
+        dice: List[int] = []
+
+        # A pool is rolled once and exposed to every later expression as `dice`,
+        # so a rule can be a predicate over the set rather than over a total.
+        if profile.pool:
+            pool_result = self.expr.evaluate(profile.pool, ctx)
+            dice = list(pool_result.value) if isinstance(pool_result.value, (list, tuple)) else []
+            rolls.extend(pool_result.rolls)
+            ctx["dice"] = dice
 
         # Score. Negative momentum matching the action die cancels it (SRD:222).
         if profile.negative_momentum_cancels_die and pinned_score is None:
@@ -104,7 +114,7 @@ class ResolutionEngine:
         modifiers, cues, tier = self._apply_modifiers(profile, tier, score, challenge, ctx)
 
         return Resolution(
-            tier=tier, score=score, challenge=challenge, rolls=rolls,
+            tier=tier, score=score, challenge=challenge, dice=dice, rolls=rolls,
             modifiers=modifiers, cues=cues, action_die_cancelled=cancelled,
             formula=self._formula(profile, score, challenge, ctx, cancelled),
         )
@@ -133,7 +143,7 @@ class ResolutionEngine:
 
     def _classify(self, profile: ResolutionProfile, score: int,
                   challenge: List[int], ctx: Dict[str, Any]) -> str:
-        scope = dict(ctx, score=score, c=challenge)
+        scope = dict(ctx, score=score, c=challenge, dice=ctx.get("dice", []))
         for tier in profile.tiers:
             if self.expr.eval_bool(tier.when, scope):
                 return tier.id
@@ -141,7 +151,7 @@ class ResolutionEngine:
 
     def _apply_modifiers(self, profile: ResolutionProfile, tier: str, score: int,
                          challenge: List[int], ctx: Dict[str, Any]):
-        scope = dict(ctx, score=score, c=challenge)
+        scope = dict(ctx, score=score, c=challenge, dice=ctx.get("dice", []))
         modifiers: List[str] = []
         cues: List[str] = []
         for mod in profile.modifiers:

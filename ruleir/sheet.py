@@ -220,9 +220,13 @@ class Sheet:
 
         rd = self._resource_def(key)
         current = self.resources[key]
+        cap = self.resource_max(key)
         underflowed = delta < 0 and current <= rd.min
-        self.resources[key] = max(rd.min, min(self.resource_max(key), current + delta))
-        return self.resources[key], underflowed
+        # Ironsworn resources drain toward zero; Blades stress fills toward its
+        # maximum and triggers trauma there. Both ends are reported.
+        overflowed = delta > 0 and current + delta >= cap
+        self.resources[key] = max(rd.min, min(cap, current + delta))
+        return self.resources[key], (underflowed or overflowed)
 
     def set_flag(self, key: str, value: Any) -> Any:
         self.flags[key] = value

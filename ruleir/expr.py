@@ -12,13 +12,22 @@ The expression language:
 
     dice        1d6, 2d10, d100, 3d6L1 (drop 1 lowest), 4d6H1 (drop 1 highest),
                 1d6! (explode on max, capped)
+    pools       pool(n, sides) -> the list of dice, for systems that read a set
+                rather than a sum. With highest/lowest/count_matching.
     names       bound from the evaluation context: stat, adds, momentum, score, c[0] ...
-    functions   min, max, abs, floor, ceil, count, clamp
+    functions   min, max, abs, floor, ceil, count, clamp, sum,
+                pool, d, highest, lowest, count_matching
     operators   + - * / // % , comparisons, and/or/not, ternary
 
-Dice tokens are rewritten to function calls before evaluation, so ``1d6 + stat``
-becomes ``_roll(1, 6) + stat``. Every roll is recorded on the result so callers
-can show the player what was rolled, not just the total.
+Dice tokens are rewritten to **function calls**, not to literals, so evaluation
+is lazy: in ``2d6H1 if pool <= 0 else 3d6L2`` only the taken branch rolls. An
+earlier version substituted totals before evaluation, which rolled every branch
+and let the untaken one consume RNG — silently breaking seeded replay for any
+system whose resolution branches on state. See docs/roadmap/second-system-findings.md (W3).
+
+``pool()`` returns the individual dice rather than a total, so a rule can be a
+predicate over the *set* — Blades in the Dark's critical is "two or more 6s in
+the pool", which cannot be expressed as a threshold on a sum (W2).
 """
 
 from __future__ import annotations
@@ -46,6 +55,9 @@ MAX_EXPLOSIONS = 100
 
 #  count 'd' sides [L|H] keep  [!]
 DICE_RE = re.compile(r"\b(\d*)d(\d+)(?:([LH])(\d+))?(!?)", re.IGNORECASE)
+
+# Name the dice function something no rule expression would collide with.
+_DICE_FN = "__dice__"
 
 
 @dataclass
@@ -103,10 +115,14 @@ class ExpressionEvaluator:
         "min": min,
         "max": max,
         "abs": abs,
+        "sum": lambda xs: sum(xs),
         "floor": lambda x: math.floor(x),
         "ceil": lambda x: math.ceil(x),
         "count": _count,
         "clamp": _clamp,
+        "highest": lambda xs: max(xs) if xs else 0,
+        "lowest": lambda xs: min(xs) if xs else 0,
+        "count_matching": lambda xs, v: sum(1 for x in xs if x == v),
     }
 
     def __init__(self, rng: Optional[random.Random] = None):
@@ -149,35 +165,16 @@ class ExpressionEvaluator:
         notation = f"{count}d{sides}{mode.upper() if mode else ''}{keep if mode else ''}{'!' if explode else ''}"
         return Roll(notation=notation, dice=dice, kept=kept, total=sum(kept))
 
-    def _substitute_dice(self, expr: str, rolls: List[Roll],
-                         pinned: Optional[List[int]] = None) -> str:
-        """
-        Replace dice notation with the totals rolled, recording each.
-
-        *pinned* supplies die totals in order instead of rolling, which is how
-        exact-odds enumeration walks the whole outcome space and how a recorded
-        transcript is replayed.
-        """
-        supply = list(pinned) if pinned is not None else None
+    def _rewrite_dice(self, expr: str) -> str:
+        """Rewrite dice tokens into calls, so they are rolled only if evaluated."""
 
         def replace(m: re.Match) -> str:
             count = int(m.group(1)) if m.group(1) else 1
             sides = int(m.group(2))
-            mode = m.group(3) or ""
+            mode = (m.group(3) or "").upper()
             keep = int(m.group(4)) if m.group(4) else 0
             explode = bool(m.group(5))
-            notation = f"{count}d{sides}{mode.upper() if mode else ''}{keep if mode else ''}{'!' if explode else ''}"
-
-            if supply is not None:
-                if not supply:
-                    raise ExpressionError(f"not enough pinned dice values for {expr!r}")
-                total = supply.pop(0)
-                rolls.append(Roll(notation=notation, dice=[total], kept=[total], total=total))
-                return str(total)
-
-            roll = self._roll_dice(count, sides, mode, keep, explode)
-            rolls.append(roll)
-            return str(roll.total)
+            return f"{_DICE_FN}({count}, {sides}, '{mode}', {keep}, {int(explode)})"
 
         return DICE_RE.sub(replace, expr)
 
@@ -209,21 +206,48 @@ class ExpressionEvaluator:
 
         context = dict(context or {})
         rolls: List[Roll] = []
+        supply = list(pinned) if pinned is not None else None
 
-        # Dice are resolved first so the sandbox only ever sees plain arithmetic.
+        def dice_call(count, sides, mode="", keep=0, explode=0):
+            """Roll, record, and return the total. Called during evaluation."""
+            count, sides, keep = int(count), int(sides), int(keep)
+            notation = f"{count}d{sides}{mode if mode else ''}{keep if mode else ''}{'!' if explode else ''}"
+            if supply is not None:
+                if not supply:
+                    raise ExpressionError(f"not enough pinned dice values for {expr!r}")
+                total = supply.pop(0)
+                rolls.append(Roll(notation=notation, dice=[total], kept=[total], total=total))
+                return total
+            roll = self._roll_dice(count, sides, mode, keep, bool(explode))
+            rolls.append(roll)
+            return roll.total
+
+        def pool_call(count, sides):
+            """Roll a pool and return the individual dice, for set-based rules."""
+            count, sides = int(count), int(sides)
+            if count <= 0:
+                # Systems commonly define a floor case for an empty pool; the
+                # rule decides what that means, this just refuses to roll zero.
+                return []
+            roll = self._roll_dice(count, sides)
+            rolls.append(roll)
+            return list(roll.dice)
+
         try:
-            substituted = self._substitute_dice(expr, rolls, pinned)
+            rewritten = self._rewrite_dice(expr)
         except ExpressionError:
             raise
         except Exception as exc:
             raise ExpressionError(f"bad dice notation in {expr!r}: {exc}") from exc
 
-        evaluator = EvalWithCompoundTypes(
-            names=context,
-            functions=dict(self.ALLOWED_FUNCTIONS),
-        )
+        functions = dict(self.ALLOWED_FUNCTIONS)
+        functions[_DICE_FN] = dice_call
+        functions["pool"] = pool_call
+        functions["d"] = lambda n, sides: dice_call(n, sides)
+
+        evaluator = EvalWithCompoundTypes(names=context, functions=functions)
         try:
-            value = evaluator.eval(substituted)
+            value = evaluator.eval(rewritten)
         except InvalidExpression as exc:
             raise ExpressionError(f"cannot evaluate {expr!r}: {exc}") from exc
         except (NameError, KeyError) as exc:
