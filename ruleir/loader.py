@@ -29,10 +29,27 @@ SYSTEMS_DIR = Path(__file__).resolve().parent.parent / "systems"
 
 
 def load_ir(path: Path | str) -> RuleIR:
-    """Load and validate one IR file."""
+    """
+    Load and validate one IR file.
+
+    If a sibling ``moves/`` directory exists, its ``*.json`` files are merged in
+    first. Moves are split by category there purely for readability — a single
+    file holding all 35 is unreviewable — and the split has no meaning to the
+    format itself.
+    """
     path = Path(path)
     with path.open(encoding="utf-8") as f:
-        return RuleIR.model_validate(json.load(f))
+        data = json.load(f)
+
+    moves_dir = path.parent / "moves"
+    if moves_dir.is_dir():
+        for part in sorted(moves_dir.glob("*.json")):
+            with part.open(encoding="utf-8") as f:
+                fragment = json.load(f)
+            data.setdefault("moves", []).extend(fragment.get("moves", []))
+            data.setdefault("tables", []).extend(fragment.get("tables", []))
+
+    return RuleIR.model_validate(data)
 
 
 def load_system(system_id: str, layers: Optional[List[str]] = None,
