@@ -110,6 +110,9 @@ class ResourceDef(_Base):
     # equal to any remaining -health" (SRD:1589). The *remainder* is carried,
     # not the requested delta.
     underflow_to: Optional[str] = None
+    # One value the whole party holds in common. SRD:1015 — "you share the same
+    # supply value ... each of you adjust your supply track."
+    shared: bool = False
     # Value to reset to after an overflow fires (Blades: stress returns to 0).
     overflow_reset: Optional[int] = None
 
@@ -171,6 +174,10 @@ class TrackConfig(_Base):
     boxes: int = 10
     ticks_per_box: int = 4
     ranks: List[RankDef] = Field(default_factory=list)
+    # Track types a party holds in common. SRD:292 — "when you and your allies
+    # are working together to resolve a challenge ... you share a progress
+    # track and mark progress together."
+    shared_types: List[str] = Field(default_factory=list)
     # Sizes a track may be created with. Empty means only the default.
     allowed_sizes: List[int] = Field(default_factory=list)
 
@@ -267,9 +274,13 @@ class AdjustEffect(_EffectBase):
     op: Literal["adjust"] = "adjust"
     target: str
     value: Union[int, str]                # literal or expression
-    # Whose track. Companion assets carry their own health (SRD:582), which is
-    # what Companion Endure Harm acts on.
-    scope: Literal["self", "companion"] = "self"
+    # Whose track this affects.
+    #   self     the character making the move
+    #   companion  a companion asset's own health track (SRD:582)
+    #   party    every member, including the roller (SRD:1015)
+    #   allies   every member except the roller
+    #   ally     one named member — Aid Your Ally hands the benefit over
+    scope: Literal["self", "companion", "party", "allies", "ally"] = "self"
 
 
 class SetEffect(_EffectBase):
@@ -300,6 +311,9 @@ class MarkProgressEffect(_EffectBase):
     # which the rank-only version could not express.
     mode: Literal["rank", "flat"] = "rank"
     ticks: int = 1
+    # Who marks. SRD:1272 — "each of you may mark a tick on your bond progress
+    # track", where only the roller takes the move's other benefits.
+    scope: Literal["self", "party", "allies", "ally"] = "self"
 
 
 class ClearProgressEffect(_EffectBase):
@@ -449,6 +463,10 @@ class ChooseEffect(_EffectBase):
     count: Union[int, str] = 1
     # "You may not select a single option more than once" (SRD:1033).
     unique: bool = True
+    # Offered to every member independently, each answering for themselves.
+    # SRD:1039 — "only one of you makes this roll for the group. Each of you may
+    # then choose your own benefits."
+    per_member: bool = False
 
 
 class GrantOptionEffect(_EffectBase):

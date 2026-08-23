@@ -91,16 +91,20 @@ class MoveRunner:
 
     def __init__(self, ir: RuleIR, sheet: Sheet, rng: Optional[random.Random] = None,
                  chooser: Optional[Callable[[PendingChoice], List[int]]] = None,
-                 on_burn: Optional[Callable[[BurnOption], bool]] = None):
+                 on_burn: Optional[Callable[[BurnOption], bool]] = None,
+                 party=None, actor: Optional[str] = None):
         self.ir = ir
         self.sheet = sheet
         self.rng = rng or random.Random()
         self.engine = ResolutionEngine(ir, self.rng)
         self.chooser = chooser
         self.on_burn = on_burn
+        self.party = party
+        self.actor = actor
         self._interp = EffectInterpreter(
             ir, self.rng, chooser=chooser,
             invoke_move=lambda mid, args, depth: self._invoke(mid, args, depth),
+            party=party, actor=actor,
         )
         self._chain: List[MoveResult] = []
 

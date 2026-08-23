@@ -366,6 +366,28 @@
                       "value": 2
                     }
                   ]
+                },
+                {
+                  "label": "Give +2 health to an ally",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 2,
+                      "scope": "ally"
+                    }
+                  ]
+                },
+                {
+                  "label": "Clear an ally's wounded condition and give them +2 health",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 2,
+                      "scope": "ally"
+                    }
+                  ]
                 }
               ]
             }
@@ -424,6 +446,28 @@
                       "op": "adjust",
                       "target": "health",
                       "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "Give +2 health to an ally",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 2,
+                      "scope": "ally"
+                    }
+                  ]
+                },
+                {
+                  "label": "Clear an ally's wounded condition and give them +2 health",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 2,
+                      "scope": "ally"
                     }
                   ]
                 }
@@ -665,7 +709,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "per_member": true
             }
           ]
         },
@@ -748,7 +793,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "per_member": true
             }
           ]
         },

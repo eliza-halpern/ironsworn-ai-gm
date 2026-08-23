@@ -86,7 +86,13 @@ class EffectInterpreter:
 
     def __init__(self, ir: RuleIR, rng: Optional[random.Random] = None,
                  chooser: Optional[Callable[[PendingChoice], List[int]]] = None,
-                 invoke_move: Optional[Callable[[str, Dict[str, Any], int], List[EffectLog]]] = None):
+                 invoke_move: Optional[Callable[[str, Dict[str, Any], int], List[EffectLog]]] = None,
+                 party=None, actor: Optional[str] = None):
+        # *party* and *actor* are how an effect reaches beyond the character
+        # making the move. Both optional: a solo game passes neither and every
+        # scope collapses to "self".
+        self.party = party
+        self.actor = actor
         self.ir = ir
         self.rng = rng or random.Random()
         self.expr = ExpressionEvaluator(self.rng)
@@ -160,6 +166,19 @@ class EffectInterpreter:
     def _adjust(self, e: AdjustEffect, sheet, context, depth) -> List[EffectLog]:
         delta = self._amount(e.value, sheet, context)
 
+        # Party scopes fan the same adjustment out to several sheets.
+        if e.scope in ("party", "allies", "ally") and self.party is not None:
+            logs: List[EffectLog] = []
+            for target in self.party.targets(e.scope, self.actor,
+                                             context.get("ally") or context.get("target_name")):
+                before = target.get(e.target)
+                after, _ = target.adjust(e.target, delta)
+                logs.append(EffectLog(op="adjust", target=e.target, delta=after - before,
+                                      value=after,
+                                      message=f"{target.name}: {e.target} {after - before:+d} -> {after}",
+                                      detail={"scope": e.scope, "member": target.name}))
+            return logs
+
         if e.scope == "companion":
             companion = sheet.get_companion(context.get("companion"))
             if companion is None:
@@ -204,6 +223,10 @@ class EffectInterpreter:
                         sheet.set_resource(e.target, rd.overflow_reset)
                     logs.extend(self.invoke_move(hook, {"amount": abs(delta)}, depth + 1))
 
+        # SRD:1015 — a shared resource is one value; mirror it to the party.
+        if self.party is not None and self.party.is_shared_resource(e.target):
+            self.party.sync_resource(e.target, sheet.resources.get(e.target, 0))
+
         logs.extend(self._auto_conditions(sheet))
         return logs
 
@@ -244,6 +267,16 @@ class EffectInterpreter:
         return []
 
     def _mark_progress(self, e: MarkProgressEffect, sheet, context, depth) -> List[EffectLog]:
+        # A party-scoped mark happens on each member's own track — bonds are
+        # personal even when the move is made together (SRD:1272).
+        if e.scope != "self" and self.party is not None:
+            logs: List[EffectLog] = []
+            personal = e.model_copy(update={"scope": "self"})
+            for target in self.party.targets(e.scope, self.actor,
+                                             context.get("ally") or context.get("target_name")):
+                logs.extend(self._mark_progress(personal, target, context, depth))
+            return logs
+
         track = sheet.get_track(e.track_type, e.track)
         if track is None:
             return [EffectLog(op="mark_progress", target=e.track_type,
@@ -261,6 +294,8 @@ class EffectInterpreter:
             # Ironsworn marks once per point of harm (SRD:300), so a 3-harm
             # strike on a dangerous foe marks three times, not once.
             added = sum(track.mark(rank.ticks_per_mark) for _ in range(max(0, times)))
+        if self.party is not None and self.party.is_shared_track(e.track_type):
+            self.party.sync_track(e.track_type, track)
         return [EffectLog(op="mark_progress", target=track.name, delta=added,
                           value=track.progress_score,
                           message=f"{track.name}: +{added} ticks -> {track.display()}",
@@ -272,6 +307,13 @@ class EffectInterpreter:
             return []
         if not sheet.tracks_of(e.track_type):
             sheet.clear_scope(e.track_type)
+        # A shared challenge is one track the party marks together (SRD:292),
+        # so it has to exist on every sheet from the moment it is created —
+        # not only once someone marks it.
+        if self.party is not None and self.party.is_shared_track(e.track_type):
+            self.party.sync_track(e.track_type, track)
+            for member in self.party:
+                member.sheet.clear_scope(e.track_type)
         return [EffectLog(op="clear_progress", target=removed.name,
                           message=f"{removed.name}: track cleared")]
 
@@ -325,6 +367,13 @@ class EffectInterpreter:
         # than on end is deliberate: a fight the player walks away from never
         # ends cleanly, and Turn the Tide should still return.
         sheet.clear_scope(e.track_type)
+        # A shared challenge is one track the party marks together (SRD:292),
+        # so it has to exist on every sheet from the moment it is created —
+        # not only once someone marks it.
+        if self.party is not None and self.party.is_shared_track(e.track_type):
+            self.party.sync_track(e.track_type, track)
+            for member in self.party:
+                member.sheet.clear_scope(e.track_type)
         return [EffectLog(op="create_track", target=name, value=rank,
                           message=f"{e.track_type} started: {name} ({rank})",
                           detail={"track_type": e.track_type, "rank": rank})]
@@ -417,6 +466,22 @@ class EffectInterpreter:
                      if not opt.when or self.expr.eval_bool(opt.when, self._scope(sheet, context))]
         if not available:
             return []
+
+        # SRD:1039 — "each of you may then choose your own benefits."
+        if e.per_member and self.party is not None and len(self.party) > 1:
+            logs: List[EffectLog] = []
+            for member in self.party:
+                saved_chooser = self.chooser
+                self.chooser = member.controller.choose
+                try:
+                    per = ChooseEffect(op="choose", prompt=e.prompt, options=e.options,
+                                       count=e.count, unique=e.unique, when=e.when)
+                    logs.append(EffectLog(op="choose", target=member.id,
+                                          message=f"{member.sheet.name}: {e.prompt}"))
+                    logs.extend(self._choose(per, member.sheet, context, depth))
+                finally:
+                    self.chooser = saved_chooser
+            return logs
 
         count = self._amount(e.count, sheet, context) if isinstance(e.count, str) else e.count
         choice = PendingChoice(prompt=e.prompt, options=[o.label for _, o in available],

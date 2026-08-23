@@ -632,7 +632,8 @@
               "op": "mark_progress",
               "track_type": "bonds",
               "mode": "flat",
-              "ticks": 1
+              "ticks": 1,
+              "scope": "party"
             },
             {
               "op": "choose",
@@ -689,7 +690,8 @@
                       "op": "mark_progress",
                       "track_type": "bonds",
                       "mode": "flat",
-                      "ticks": 1
+                      "ticks": 1,
+                      "scope": "party"
                     }
                   ]
                 },
@@ -892,15 +894,32 @@
             },
             {
               "op": "choose",
-              "prompt": "Your ally takes the benefit (narrative until multiplayer is modelled).",
+              "prompt": "Your ally takes the benefit. Choose one.",
+              "count": 1,
               "options": [
                 {
-                  "label": "Your ally takes +2 momentum.",
-                  "effects": []
+                  "label": "Your ally takes +2 momentum",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 2,
+                      "scope": "ally"
+                    }
+                  ]
                 },
                 {
-                  "label": "Your ally makes an immediate move with a +1 add.",
-                  "effects": []
+                  "label": "Your ally makes an immediate move with a +1 add",
+                  "effects": [
+                    {
+                      "op": "invoke_move",
+                      "player_choice": true,
+                      "exclude_resolution": [
+                        "progress_roll"
+                      ],
+                      "adds": 1
+                    }
+                  ]
                 }
               ]
             }
@@ -909,6 +928,12 @@
         "weak_hit": {
           "text": "Your ally takes +1 momentum. This advantage is fleeting or your situation becomes more complicated. In combat, you both lose initiative.",
           "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1,
+              "scope": "ally"
+            },
             {
               "op": "set",
               "target": "initiative",

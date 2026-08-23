@@ -76,7 +76,8 @@
         "name": "Supply",
         "min": 0,
         "max": 5,
-        "default": 5
+        "default": 5,
+        "shared": true
       },
       {
         "id": "momentum",
@@ -163,6 +164,11 @@
           "xp": 5,
           "harm_inflicted": 5
         }
+      ],
+      "shared_types": [
+        "combat",
+        "journey",
+        "vow"
       ]
     },
     "flags": {
@@ -426,6 +432,7 @@
   ],
   "moves": [],
   "context_names": [
+    "ally",
     "amount",
     "companion",
     "companion_health",
