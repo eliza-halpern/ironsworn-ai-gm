@@ -70,7 +70,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1143",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1143,
+          1170
+        ]
       },
       "disambiguation": "Social pressure under resistance. Freely-given information is narrative_only."
     },
@@ -305,7 +309,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1171",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1171,
+          1213
+        ]
       }
     },
     {
@@ -532,7 +540,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1214",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1214,
+          1239
+        ]
       }
     },
     {
@@ -603,7 +615,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1240",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1240,
+          1274
+        ]
       }
     },
     {
@@ -669,8 +685,12 @@
       },
       "provenance": {
         "method": "hand",
-        "source": "SRD:1265",
-        "confidence": 1.0
+        "source": "SRD:1275",
+        "confidence": 1.0,
+        "span": [
+          1275,
+          1293
+        ]
       }
     },
     {
@@ -762,7 +782,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1294",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1294,
+          1311
+        ]
       }
     },
     {
@@ -796,8 +820,12 @@
       },
       "provenance": {
         "method": "hand",
-        "source": "SRD:1316",
-        "confidence": 1.0
+        "source": "SRD:1312",
+        "confidence": 1.0,
+        "span": [
+          1312,
+          1329
+        ]
       }
     }
   ]

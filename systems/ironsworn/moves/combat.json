@@ -92,7 +92,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1334",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1334,
+          1364
+        ]
       }
     },
     {
@@ -165,7 +169,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1365",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1365,
+          1386
+        ]
       },
       "requires": "initiative",
       "requires_text": "You must have initiative to Strike. Clash instead, or Secure an Advantage.",
@@ -271,7 +279,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1387",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1387,
+          1413
+        ]
       },
       "requires": "not initiative",
       "requires_text": "Clash is for when your foe has initiative. Strike instead.",
@@ -317,7 +329,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1414",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1414,
+          1427
+        ]
       }
     },
     {
@@ -418,7 +434,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1428",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1428,
+          1462
+        ]
       },
       "requires": "has_combat_track",
       "requires_text": "There is no fight to end."
@@ -492,7 +512,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1463",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1463,
+          1496
+        ]
       },
       "disambiguation": "Resolves an entire fight in one roll. Use only when the details do not matter."
     }

@@ -116,7 +116,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:909",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          909,
+          937
+        ]
       },
       "disambiguation": "NOT for attacking (strike/clash), healing (heal), scavenging (resupply), camping (make_camp), travelling (undertake_a_journey), preparing (secure_an_advantage), or investigating (gather_information). Use it only when reacting to an immediate threat and no other move fits."
     },
@@ -212,7 +216,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:938",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          938,
+          966
+        ]
       },
       "disambiguation": "Proactive, not reactive. Use it when sizing up or preparing before acting; if already under threat, that is face_danger."
     },
@@ -265,7 +273,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:967",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          967,
+          986
+        ]
       },
       "disambiguation": "NOT for casual looking around — that is narrative_only. Use it when actively investigating something hidden or requiring effort to uncover."
     },
@@ -357,7 +369,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:987",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          987,
+          1004
+        ]
       }
     },
     {
@@ -444,7 +460,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1005",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1005,
+          1020
+        ]
       },
       "requires": "'unprepared' not in conditions",
       "requires_text": "You are unprepared and cannot resupply. Seek help in a community (Sojourn)."
@@ -620,7 +640,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1021",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1021,
+          1044
+        ]
       }
     },
     {
@@ -705,7 +729,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1045",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1045,
+          1113
+        ]
       }
     },
     {
@@ -776,8 +804,12 @@
       },
       "provenance": {
         "method": "hand",
-        "source": "SRD:1120",
-        "confidence": 1.0
+        "source": "SRD:1114",
+        "confidence": 1.0,
+        "span": [
+          1114,
+          1138
+        ]
       },
       "requires": "has_journey_track",
       "requires_text": "You are not on a journey."

@@ -71,7 +71,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1768",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1768,
+          1796
+        ]
       }
     },
     {
@@ -94,7 +98,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1797",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1797,
+          1814
+        ]
       }
     },
     {
@@ -168,7 +176,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1815",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1815,
+          1843
+        ]
       },
       "requires": "has_vow_track",
       "requires_text": "You have sworn no vow to fulfil."
@@ -200,8 +212,12 @@
       "outcomes": {},
       "provenance": {
         "method": "hand",
-        "source": "SRD:1856",
-        "confidence": 1.0
+        "source": "SRD:1844",
+        "confidence": 1.0,
+        "span": [
+          1844,
+          1855
+        ]
       }
     },
     {
@@ -235,8 +251,12 @@
       "outcomes": {},
       "provenance": {
         "method": "hand",
-        "source": "SRD:1862",
-        "confidence": 1.0
+        "source": "SRD:1856",
+        "confidence": 1.0,
+        "span": [
+          1856,
+          1863
+        ]
       }
     },
     {
@@ -284,7 +304,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1876",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1876,
+          1928
+        ]
       },
       "disambiguation": "Reactive — the system triggers it on a miss. Never classify player input as this."
     },
@@ -359,7 +383,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1929",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1929,
+          2008
+        ]
       }
     }
   ],

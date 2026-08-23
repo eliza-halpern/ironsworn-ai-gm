@@ -6,3 +6,5 @@ __pycache__/
 game_log.jsonl
 *.save.json
 logs/
+# Extraction artifacts — regenerate with `python -m ingest`, do not commit run output
+artifacts/*.log

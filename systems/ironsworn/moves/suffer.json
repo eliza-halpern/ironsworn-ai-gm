@@ -204,7 +204,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1587",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1587,
+          1631
+        ]
       },
       "disambiguation": "Reactive — the system triggers it. Never classify player input as this."
     },
@@ -316,7 +320,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1679",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1679,
+          1725
+        ]
       },
       "disambiguation": "Reactive — the system triggers it. Never classify player input as this."
     },
@@ -389,7 +397,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1632",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1632,
+          1652
+        ]
       }
     },
     {
@@ -461,7 +473,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1726",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1726,
+          1744
+        ]
       }
     },
     {
@@ -513,8 +529,12 @@
       },
       "provenance": {
         "method": "hand",
-        "source": "SRD:1655",
-        "confidence": 1.0
+        "source": "SRD:1653",
+        "confidence": 1.0,
+        "span": [
+          1653,
+          1678
+        ]
       },
       "setup": [
         {
@@ -583,7 +603,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1745",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1745,
+          1752
+        ]
       }
     },
     {
@@ -649,7 +673,11 @@
       "provenance": {
         "method": "hand",
         "source": "SRD:1753",
-        "confidence": 1.0
+        "confidence": 1.0,
+        "span": [
+          1753,
+          1763
+        ]
       }
     }
   ]
