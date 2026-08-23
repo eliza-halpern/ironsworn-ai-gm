@@ -145,6 +145,20 @@ class EffectInterpreter:
 
     def _adjust(self, e: AdjustEffect, sheet, context, depth) -> List[EffectLog]:
         delta = self._amount(e.value, sheet, context)
+
+        if e.scope == "companion":
+            companion = sheet.get_companion(context.get("companion"))
+            if companion is None:
+                return [EffectLog(op="adjust", target="companion",
+                                  message="no companion to affect")]
+            before = companion.health or 0
+            after = sheet.adjust_companion_health(companion.name, delta)
+            return [EffectLog(op="adjust", target=companion.name, delta=after - before,
+                              value=after,
+                              message=f"{companion.name} health {after - before:+d} -> "
+                                      f"{after}/{companion.max_health}",
+                              detail={"scope": "companion"})]
+
         before = sheet.get(e.target)
         after, underflowed = sheet.adjust(e.target, delta)
         logs = [EffectLog(op="adjust", target=e.target, delta=after - before,
@@ -283,7 +297,8 @@ class EffectInterpreter:
 
     def _grant_option(self, e: GrantOptionEffect, sheet, context, depth) -> List[EffectLog]:
         sheet.add_grant(Grant(id=e.id, adds=e.adds, applies_to=list(e.applies_to),
-                              uses_left=e.expires_after))
+                              uses_left=e.expires_after,
+                              on_hit=list(e.on_hit), on_miss=list(e.on_miss)))
         scope = ", ".join(e.applies_to) if e.applies_to else "the next move"
         return [EffectLog(op="grant_option", target=e.id, delta=e.adds,
                           message=f"{e.id}: +{e.adds} to {scope}")]

@@ -6,28 +6,93 @@
       "name": "Endure Harm (miss at 0 health)",
       "dice": "1d100",
       "rows": [
-        { "min": 1, "max": 10, "text": "The harm is mortal. Face Death.",
-          "effects": [{ "op": "invoke_move", "move": "face_death" }] },
-        { "min": 11, "max": 20, "text": "You are dying. You need to Heal within an hour or two, or Face Death.", "effects": [] },
-        { "min": 21, "max": 35, "text": "You are unconscious and out of action. If left alone, you come back to your senses in an hour or two. If you are vulnerable to a foe not inclined to show mercy, Face Death.", "effects": [] },
-        { "min": 36, "max": 50, "text": "You are reeling and fighting to stay conscious. If you engage in any vigorous activity before taking a breather, roll on this table again.", "effects": [] },
-        { "min": 51, "max": 100, "text": "You are battered but still standing.", "effects": [] }
+        {
+          "min": 1,
+          "max": 10,
+          "text": "The harm is mortal. Face Death.",
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "face_death"
+            }
+          ]
+        },
+        {
+          "min": 11,
+          "max": 20,
+          "text": "You are dying. You need to Heal within an hour or two, or Face Death.",
+          "effects": []
+        },
+        {
+          "min": 21,
+          "max": 35,
+          "text": "You are unconscious and out of action. If left alone, you come back to your senses in an hour or two. If you are vulnerable to a foe not inclined to show mercy, Face Death.",
+          "effects": []
+        },
+        {
+          "min": 36,
+          "max": 50,
+          "text": "You are reeling and fighting to stay conscious. If you engage in any vigorous activity before taking a breather, roll on this table again.",
+          "effects": []
+        },
+        {
+          "min": 51,
+          "max": 100,
+          "text": "You are battered but still standing.",
+          "effects": []
+        }
       ],
-      "provenance": { "method": "hand", "source": "SRD:1601", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1601",
+        "confidence": 1.0
+      }
     },
     {
       "id": "endure_stress_miss",
       "name": "Endure Stress (miss at 0 spirit)",
       "dice": "1d100",
       "rows": [
-        { "min": 1, "max": 10, "text": "You are overwhelmed. Face Desolation.",
-          "effects": [{ "op": "invoke_move", "move": "face_desolation" }] },
-        { "min": 11, "max": 25, "text": "You give up. Forsake Your Vow (if possible, one relevant to your current crisis).",
-          "effects": [{ "op": "invoke_move", "move": "forsake_your_vow" }] },
-        { "min": 26, "max": 50, "text": "You give in to a fear or compulsion, and act against your better instincts.", "effects": [] },
-        { "min": 51, "max": 100, "text": "You are shaken but hold on.", "effects": [] }
+        {
+          "min": 1,
+          "max": 10,
+          "text": "You are overwhelmed. Face Desolation.",
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "face_desolation"
+            }
+          ]
+        },
+        {
+          "min": 11,
+          "max": 25,
+          "text": "You give up. Forsake Your Vow (if possible, one relevant to your current crisis).",
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "forsake_your_vow"
+            }
+          ]
+        },
+        {
+          "min": 26,
+          "max": 50,
+          "text": "You give in to a fear or compulsion, and act against your better instincts.",
+          "effects": []
+        },
+        {
+          "min": 51,
+          "max": 100,
+          "text": "You are shaken but hold on.",
+          "effects": []
+        }
       ],
-      "provenance": { "method": "hand", "source": "SRD:1693", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1693",
+        "confidence": 1.0
+      }
     }
   ],
   "moves": [
@@ -40,48 +105,108 @@
         "text": "When you face physical damage, suffer -health equal to your foe's rank or as appropriate to the situation. If your health is 0, suffer -momentum equal to any remaining -health. Then, roll +health or +iron, whichever is higher.",
         "method": "highest",
         "roll_options": [
-          { "using": "resource", "resource": "health" },
-          { "using": "stat", "stat": "iron" }
+          {
+            "using": "resource",
+            "resource": "health"
+          },
+          {
+            "using": "stat",
+            "stat": "iron"
+          }
         ]
       },
       "resolution": "action_roll",
-      "setup": [{ "op": "adjust", "target": "health", "value": "0 - value" }],
+      "setup": [
+        {
+          "op": "adjust",
+          "target": "health",
+          "value": "0 - value"
+        }
+      ],
       "outcomes": {
         "strong_hit": {
           "text": "Choose one.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "You are undaunted. Choose one.",
-            "options": [
-              { "label": "Shake it off: suffer -1 momentum in exchange for +1 health.",
-                "when": "health > 0",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": -1 },
-                            { "op": "adjust", "target": "health", "value": 1 }] },
-              { "label": "Embrace the pain: Take +1 momentum.",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": 1 }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "You are undaunted. Choose one.",
+              "options": [
+                {
+                  "label": "Shake it off: suffer -1 momentum in exchange for +1 health.",
+                  "when": "health > 0",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": -1
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "health",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Embrace the pain: Take +1 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
-        "weak_hit": { "text": "You press on.", "effects": [] },
+        "weak_hit": {
+          "text": "You press on.",
+          "effects": []
+        },
         "miss": {
           "text": "Also suffer -1 momentum. If you are at 0 health, you must mark wounded or maimed (if currently unmarked) or roll on the table.",
           "effects": [
-            { "op": "adjust", "target": "momentum", "value": -1 },
-            { "op": "choose",
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": -1
+            },
+            {
+              "op": "choose",
               "when": "health == 0",
               "prompt": "You are at 0 health. Mark a debility, or roll the dice and hope.",
               "options": [
-                { "label": "Mark wounded (temporary — clear it with Heal or Sojourn).",
-                  "effects": [{ "op": "add_condition", "condition": "wounded" }] },
-                { "label": "Roll on the harm table.",
-                  "effects": [{ "op": "roll_table", "table": "endure_harm_miss" }] }
-              ] }
+                {
+                  "label": "Mark wounded (temporary — clear it with Heal or Sojourn).",
+                  "effects": [
+                    {
+                      "op": "add_condition",
+                      "condition": "wounded"
+                    }
+                  ]
+                },
+                {
+                  "label": "Roll on the harm table.",
+                  "effects": [
+                    {
+                      "op": "roll_table",
+                      "table": "endure_harm_miss"
+                    }
+                  ]
+                }
+              ]
+            }
           ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1587", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1587",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "endure_stress",
       "name": "Endure Stress",
@@ -91,48 +216,108 @@
         "text": "When you face mental shock or despair, suffer -spirit equal to your foe's rank or as appropriate to the situation. If your spirit is 0, suffer -momentum equal to any remaining -spirit. Then, roll +heart or +spirit, whichever is higher.",
         "method": "highest",
         "roll_options": [
-          { "using": "stat", "stat": "heart" },
-          { "using": "resource", "resource": "spirit" }
+          {
+            "using": "stat",
+            "stat": "heart"
+          },
+          {
+            "using": "resource",
+            "resource": "spirit"
+          }
         ]
       },
       "resolution": "action_roll",
-      "setup": [{ "op": "adjust", "target": "spirit", "value": "0 - value" }],
+      "setup": [
+        {
+          "op": "adjust",
+          "target": "spirit",
+          "value": "0 - value"
+        }
+      ],
       "outcomes": {
         "strong_hit": {
           "text": "Choose one.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "Choose one.",
-            "options": [
-              { "label": "Shake it off: suffer -1 momentum in exchange for +1 spirit.",
-                "when": "spirit > 0",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": -1 },
-                            { "op": "adjust", "target": "spirit", "value": 1 }] },
-              { "label": "Embrace the darkness: Take +1 momentum.",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": 1 }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "Choose one.",
+              "options": [
+                {
+                  "label": "Shake it off: suffer -1 momentum in exchange for +1 spirit.",
+                  "when": "spirit > 0",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": -1
+                    },
+                    {
+                      "op": "adjust",
+                      "target": "spirit",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "Embrace the darkness: Take +1 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
-        "weak_hit": { "text": "You press on.", "effects": [] },
+        "weak_hit": {
+          "text": "You press on.",
+          "effects": []
+        },
         "miss": {
           "text": "Also suffer -1 momentum. If you are at 0 spirit, you must mark shaken or corrupted (if currently unmarked) or roll on the table.",
           "effects": [
-            { "op": "adjust", "target": "momentum", "value": -1 },
-            { "op": "choose",
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": -1
+            },
+            {
+              "op": "choose",
               "when": "spirit == 0",
               "prompt": "You are at 0 spirit. Mark a debility, or roll the dice and hope.",
               "options": [
-                { "label": "Mark shaken (temporary — clear it with Sojourn or Forge a Bond).",
-                  "effects": [{ "op": "add_condition", "condition": "shaken" }] },
-                { "label": "Roll on the stress table.",
-                  "effects": [{ "op": "roll_table", "table": "endure_stress_miss" }] }
-              ] }
+                {
+                  "label": "Mark shaken (temporary — clear it with Sojourn or Forge a Bond).",
+                  "effects": [
+                    {
+                      "op": "add_condition",
+                      "condition": "shaken"
+                    }
+                  ]
+                },
+                {
+                  "label": "Roll on the stress table.",
+                  "effects": [
+                    {
+                      "op": "roll_table",
+                      "table": "endure_stress_miss"
+                    }
+                  ]
+                }
+              ]
+            }
           ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1679", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1679",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "face_death",
       "name": "Face Death",
@@ -141,30 +326,70 @@
       "trigger": {
         "text": "When you are brought to the brink of death, and glimpse the world beyond, roll +heart.",
         "method": "player_choice",
-        "roll_options": [{ "using": "stat", "stat": "heart" }]
+        "roll_options": [
+          {
+            "using": "stat",
+            "stat": "heart"
+          }
+        ]
       },
       "resolution": "action_roll",
       "outcomes": {
-        "strong_hit": { "text": "Death rejects you. You are cast back into the mortal world.", "effects": [] },
+        "strong_hit": {
+          "text": "Death rejects you. You are cast back into the mortal world.",
+          "effects": []
+        },
         "weak_hit": {
           "text": "Choose one.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "Death is not done with you. Choose one.",
-            "options": [
-              { "label": "You die, but not before making a noble sacrifice. Envision your final moments.",
-                "effects": [{ "op": "set", "target": "dead", "value": true }] },
-              { "label": "Death desires something of you in exchange for your life. Swear an Iron Vow (formidable or extreme) to complete that quest; you return cursed.",
-                "effects": [{ "op": "add_condition", "condition": "cursed" },
-                            { "op": "invoke_move", "move": "swear_an_iron_vow" }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "Death is not done with you. Choose one.",
+              "options": [
+                {
+                  "label": "You die, but not before making a noble sacrifice. Envision your final moments.",
+                  "effects": [
+                    {
+                      "op": "set",
+                      "target": "dead",
+                      "value": true
+                    }
+                  ]
+                },
+                {
+                  "label": "Death desires something of you in exchange for your life. Swear an Iron Vow (formidable or extreme) to complete that quest; you return cursed.",
+                  "effects": [
+                    {
+                      "op": "add_condition",
+                      "condition": "cursed"
+                    },
+                    {
+                      "op": "invoke_move",
+                      "move": "swear_an_iron_vow"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
-        "miss": { "text": "You are dead.", "effects": [{ "op": "set", "target": "dead", "value": true }] }
+        "miss": {
+          "text": "You are dead.",
+          "effects": [
+            {
+              "op": "set",
+              "target": "dead",
+              "value": true
+            }
+          ]
+        }
       },
-      "provenance": { "method": "hand", "source": "SRD:1632", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1632",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "face_desolation",
       "name": "Face Desolation",
@@ -173,31 +398,70 @@
       "trigger": {
         "text": "When you are brought to the brink of desolation, roll +heart.",
         "method": "player_choice",
-        "roll_options": [{ "using": "stat", "stat": "heart" }]
+        "roll_options": [
+          {
+            "using": "stat",
+            "stat": "heart"
+          }
+        ]
       },
       "resolution": "action_roll",
       "outcomes": {
-        "strong_hit": { "text": "You resist and press on.", "effects": [] },
+        "strong_hit": {
+          "text": "You resist and press on.",
+          "effects": []
+        },
         "weak_hit": {
           "text": "Choose one.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "Choose one.",
-            "options": [
-              { "label": "Your spirit or sanity breaks, but not before you make a noble sacrifice.",
-                "effects": [{ "op": "set", "target": "lost", "value": true }] },
-              { "label": "You see a vision of a dreaded event coming to pass. Swear an Iron Vow (formidable or extreme) to prevent it; you return tormented.",
-                "effects": [{ "op": "add_condition", "condition": "tormented" },
-                            { "op": "invoke_move", "move": "swear_an_iron_vow" }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "Choose one.",
+              "options": [
+                {
+                  "label": "Your spirit or sanity breaks, but not before you make a noble sacrifice.",
+                  "effects": [
+                    {
+                      "op": "set",
+                      "target": "lost",
+                      "value": true
+                    }
+                  ]
+                },
+                {
+                  "label": "You see a vision of a dreaded event coming to pass. Swear an Iron Vow (formidable or extreme) to prevent it; you return tormented.",
+                  "effects": [
+                    {
+                      "op": "add_condition",
+                      "condition": "tormented"
+                    },
+                    {
+                      "op": "invoke_move",
+                      "move": "swear_an_iron_vow"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
-        "miss": { "text": "You succumb to despair or horror and are lost.",
-                  "effects": [{ "op": "set", "target": "lost", "value": true }] }
+        "miss": {
+          "text": "You succumb to despair or horror and are lost.",
+          "effects": [
+            {
+              "op": "set",
+              "target": "lost",
+              "value": true
+            }
+          ]
+        }
       },
-      "provenance": { "method": "hand", "source": "SRD:1726", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1726",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "companion_endure_harm",
       "name": "Companion Endure Harm",
@@ -207,22 +471,58 @@
         "text": "When your companion faces physical damage, they suffer -health equal to the amount of harm inflicted. If your companion's health is 0, exchange any leftover -health for -momentum. Then, roll +heart or +your companion's health, whichever is higher.",
         "method": "highest",
         "roll_options": [
-          { "using": "stat", "stat": "heart" },
-          { "using": "asset", "text": "your companion's health" }
+          {
+            "using": "stat",
+            "stat": "heart"
+          },
+          {
+            "using": "asset",
+            "text": "your companion's health"
+          }
         ]
       },
       "resolution": "action_roll",
       "outcomes": {
-        "strong_hit": { "text": "Your companion rallies. Give them +1 health.", "effects": [] },
-        "weak_hit": { "text": "Your companion is battered. If their health is 0, they cannot assist you until they gain at least +1 health.", "effects": [] },
+        "strong_hit": {
+          "text": "Your companion rallies. Give them +1 health.",
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "health",
+              "value": 1,
+              "scope": "companion"
+            }
+          ]
+        },
+        "weak_hit": {
+          "text": "Your companion is battered. If their health is 0, they cannot assist you until they gain at least +1 health.",
+          "effects": []
+        },
         "miss": {
           "text": "Also suffer -1 momentum. If your companion's health is 0, they are gravely wounded and out of action. Without aid, they die in an hour or two.",
-          "effects": [{ "op": "adjust", "target": "momentum", "value": -1 }]
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": -1
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1655", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1655",
+        "confidence": 1.0
+      },
+      "setup": [
+        {
+          "op": "adjust",
+          "target": "health",
+          "value": "0 - value",
+          "scope": "companion"
+        }
+      ]
     },
-
     {
       "id": "out_of_supply",
       "name": "Out of Supply",
@@ -235,20 +535,55 @@
       },
       "resolution": null,
       "always": [
-        { "op": "add_condition", "condition": "unprepared" },
-        { "op": "choose",
+        {
+          "op": "add_condition",
+          "condition": "unprepared"
+        },
+        {
+          "op": "choose",
           "when": "unprepared_overflow",
           "prompt": "You are already unprepared. Exchange the additional -supply.",
           "options": [
-            { "label": "-1 health", "effects": [{ "op": "adjust", "target": "health", "value": -1 }] },
-            { "label": "-1 spirit", "effects": [{ "op": "adjust", "target": "spirit", "value": -1 }] },
-            { "label": "-1 momentum", "effects": [{ "op": "adjust", "target": "momentum", "value": -1 }] }
-          ] }
+            {
+              "label": "-1 health",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "health",
+                  "value": -1
+                }
+              ]
+            },
+            {
+              "label": "-1 spirit",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "spirit",
+                  "value": -1
+                }
+              ]
+            },
+            {
+              "label": "-1 momentum",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "momentum",
+                  "value": -1
+                }
+              ]
+            }
+          ]
+        }
       ],
       "outcomes": {},
-      "provenance": { "method": "hand", "source": "SRD:1745", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1745",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "face_a_setback",
       "name": "Face a Setback",
@@ -260,22 +595,60 @@
         "roll_options": []
       },
       "resolution": null,
-      "always": [{
-        "op": "choose",
-        "prompt": "Your momentum is at its minimum. Choose one.",
-        "options": [
-          { "label": "Exchange the additional -momentum for -health.",
-            "effects": [{ "op": "adjust", "target": "health", "value": "0 - amount" }] },
-          { "label": "Exchange the additional -momentum for -spirit.",
-            "effects": [{ "op": "adjust", "target": "spirit", "value": "0 - amount" }] },
-          { "label": "Exchange the additional -momentum for -supply.",
-            "effects": [{ "op": "adjust", "target": "supply", "value": "0 - amount" }] },
-          { "label": "Undermine your progress: clear 1 unit of progress on a current track per its rank.",
-            "effects": [{ "op": "mark_progress", "track_type": "vow", "times": "0 - amount" }] }
-        ]
-      }],
+      "always": [
+        {
+          "op": "choose",
+          "prompt": "Your momentum is at its minimum. Choose one.",
+          "options": [
+            {
+              "label": "Exchange the additional -momentum for -health.",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "health",
+                  "value": "0 - amount"
+                }
+              ]
+            },
+            {
+              "label": "Exchange the additional -momentum for -spirit.",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "spirit",
+                  "value": "0 - amount"
+                }
+              ]
+            },
+            {
+              "label": "Exchange the additional -momentum for -supply.",
+              "effects": [
+                {
+                  "op": "adjust",
+                  "target": "supply",
+                  "value": "0 - amount"
+                }
+              ]
+            },
+            {
+              "label": "Undermine your progress: clear 1 unit of progress on a current track per its rank.",
+              "effects": [
+                {
+                  "op": "mark_progress",
+                  "track_type": "vow",
+                  "times": "0 - amount"
+                }
+              ]
+            }
+          ]
+        }
+      ],
       "outcomes": {},
-      "provenance": { "method": "hand", "source": "SRD:1753", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1753",
+        "confidence": 1.0
+      }
     }
   ]
 }

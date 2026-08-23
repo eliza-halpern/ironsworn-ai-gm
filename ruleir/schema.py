@@ -200,6 +200,9 @@ class AdjustEffect(_EffectBase):
     op: Literal["adjust"] = "adjust"
     target: str
     value: Union[int, str]                # literal or expression
+    # Whose track. Companion assets carry their own health (SRD:582), which is
+    # what Companion Endure Harm acts on.
+    scope: Literal["self", "companion"] = "self"
 
 
 class SetEffect(_EffectBase):
@@ -279,6 +282,12 @@ class GrantOptionEffect(_EffectBase):
     adds: int = 0
     applies_to: List[str] = Field(default_factory=list)   # move ids; empty = any
     expires_after: int = 1                                # in uses
+    # Effects conditional on how the move the grant is spent on resolves.
+    # Turn the Tide (SRD:1414) reads "add +1 and take +1 momentum on a hit... if
+    # you fail to score a hit on that move, Pay the Price" — a bonus that also
+    # carries a reward and a penalty depending on what it is spent on.
+    on_hit: List["Effect"] = Field(default_factory=list)
+    on_miss: List["Effect"] = Field(default_factory=list)
 
 
 Effect = Annotated[
@@ -291,6 +300,7 @@ Effect = Annotated[
 ]
 
 ChooseOption.model_rebuild()
+GrantOptionEffect.model_rebuild()
 
 
 # ══════════════════════════════════════════════════════════════════

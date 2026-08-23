@@ -9,9 +9,21 @@
         "text": "When you enter into combat, first set the rank of each of your foes. Then, roll to determine who is in control.",
         "method": "player_choice",
         "roll_options": [
-          { "using": "stat", "stat": "heart", "text": "Facing off against your foe" },
-          { "using": "stat", "stat": "shadow", "text": "Moving into position against an unaware foe, or striking without warning" },
-          { "using": "stat", "stat": "wits", "text": "Ambushed" }
+          {
+            "using": "stat",
+            "stat": "heart",
+            "text": "Facing off against your foe"
+          },
+          {
+            "using": "stat",
+            "stat": "shadow",
+            "text": "Moving into position against an unaware foe, or striking without warning"
+          },
+          {
+            "using": "stat",
+            "stat": "wits",
+            "text": "Ambushed"
+          }
         ]
       },
       "resolution": "action_roll",
@@ -19,34 +31,70 @@
         "strong_hit": {
           "text": "Take +2 momentum. You have initiative.",
           "effects": [
-            { "op": "adjust", "target": "momentum", "value": 2 },
-            { "op": "set", "target": "initiative", "value": true }
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 2
+            },
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": true
+            }
           ]
         },
         "weak_hit": {
           "text": "Choose one.",
-          "effects": [{
-            "op": "choose",
-            "prompt": "Choose one.",
-            "options": [
-              { "label": "Bolster your position: Take +2 momentum.",
-                "effects": [{ "op": "adjust", "target": "momentum", "value": 2 }] },
-              { "label": "Prepare to act: Take initiative.",
-                "effects": [{ "op": "set", "target": "initiative", "value": true }] }
-            ]
-          }]
+          "effects": [
+            {
+              "op": "choose",
+              "prompt": "Choose one.",
+              "options": [
+                {
+                  "label": "Bolster your position: Take +2 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "Prepare to act: Take initiative.",
+                  "effects": [
+                    {
+                      "op": "set",
+                      "target": "initiative",
+                      "value": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         },
         "miss": {
           "text": "Combat begins with you at a disadvantage. Pay the Price. Your foe has initiative.",
           "effects": [
-            { "op": "set", "target": "initiative", "value": false },
-            { "op": "invoke_move", "move": "pay_the_price" }
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": false
+            },
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
           ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1334", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1334",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "strike",
       "name": "Strike",
@@ -55,8 +103,16 @@
         "text": "When you have initiative and attack in close quarters, roll +iron. When you have initiative and attack at range, roll +edge.",
         "method": "player_choice",
         "roll_options": [
-          { "using": "stat", "stat": "iron", "text": "Attacking in close quarters" },
-          { "using": "stat", "stat": "edge", "text": "Attacking at range" }
+          {
+            "using": "stat",
+            "stat": "iron",
+            "text": "Attacking in close quarters"
+          },
+          {
+            "using": "stat",
+            "stat": "edge",
+            "text": "Attacking at range"
+          }
         ]
       },
       "resolution": "action_roll",
@@ -64,28 +120,54 @@
         "strong_hit": {
           "text": "Inflict +1 harm. You retain initiative.",
           "effects": [
-            { "op": "mark_progress", "track_type": "combat", "times": "harm + 1" },
-            { "op": "set", "target": "initiative", "value": true }
+            {
+              "op": "mark_progress",
+              "track_type": "combat",
+              "times": "harm + 1"
+            },
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": true
+            }
           ]
         },
         "weak_hit": {
           "text": "Inflict your harm and lose initiative.",
           "effects": [
-            { "op": "mark_progress", "track_type": "combat", "times": "harm" },
-            { "op": "set", "target": "initiative", "value": false }
+            {
+              "op": "mark_progress",
+              "track_type": "combat",
+              "times": "harm"
+            },
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": false
+            }
           ]
         },
         "miss": {
           "text": "Your attack fails and you must Pay the Price. Your foe has initiative.",
           "effects": [
-            { "op": "set", "target": "initiative", "value": false },
-            { "op": "invoke_move", "move": "pay_the_price" }
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": false
+            },
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
           ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1365", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1365",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "clash",
       "name": "Clash",
@@ -94,8 +176,16 @@
         "text": "When your foe has initiative and you fight with them in close quarters, roll +iron. When you exchange a volley at range, or shoot at an advancing foe, roll +edge.",
         "method": "player_choice",
         "roll_options": [
-          { "using": "stat", "stat": "iron", "text": "Fighting in close quarters" },
-          { "using": "stat", "stat": "edge", "text": "Exchanging a volley at range" }
+          {
+            "using": "stat",
+            "stat": "iron",
+            "text": "Fighting in close quarters"
+          },
+          {
+            "using": "stat",
+            "stat": "edge",
+            "text": "Exchanging a volley at range"
+          }
         ]
       },
       "resolution": "action_roll",
@@ -103,37 +193,84 @@
         "strong_hit": {
           "text": "Inflict your harm and choose one. You have the initiative.",
           "effects": [
-            { "op": "mark_progress", "track_type": "combat", "times": "harm" },
-            { "op": "set", "target": "initiative", "value": true },
-            { "op": "choose",
+            {
+              "op": "mark_progress",
+              "track_type": "combat",
+              "times": "harm"
+            },
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": true
+            },
+            {
+              "op": "choose",
               "prompt": "Inflict your harm and choose one.",
               "options": [
-                { "label": "You bolster your position: Take +1 momentum.",
-                  "effects": [{ "op": "adjust", "target": "momentum", "value": 1 }] },
-                { "label": "You find an opening: Inflict +1 harm.",
-                  "effects": [{ "op": "mark_progress", "track_type": "combat", "times": 1 }] }
-              ] }
+                {
+                  "label": "You bolster your position: Take +1 momentum.",
+                  "effects": [
+                    {
+                      "op": "adjust",
+                      "target": "momentum",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "label": "You find an opening: Inflict +1 harm.",
+                  "effects": [
+                    {
+                      "op": "mark_progress",
+                      "track_type": "combat",
+                      "times": 1
+                    }
+                  ]
+                }
+              ]
+            }
           ]
         },
         "weak_hit": {
           "text": "Inflict your harm, but then Pay the Price. Your foe has initiative.",
           "effects": [
-            { "op": "mark_progress", "track_type": "combat", "times": "harm" },
-            { "op": "set", "target": "initiative", "value": false },
-            { "op": "invoke_move", "move": "pay_the_price" }
+            {
+              "op": "mark_progress",
+              "track_type": "combat",
+              "times": "harm"
+            },
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": false
+            },
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
           ]
         },
         "miss": {
           "text": "You are outmatched and must Pay the Price. Your foe has initiative.",
           "effects": [
-            { "op": "set", "target": "initiative", "value": false },
-            { "op": "invoke_move", "move": "pay_the_price" }
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": false
+            },
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
           ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1387", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1387",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "turn_the_tide",
       "name": "Turn the Tide",
@@ -145,13 +282,38 @@
       },
       "resolution": null,
       "always": [
-        { "op": "set", "target": "initiative", "value": true },
-        { "op": "grant_option", "id": "turn_the_tide", "adds": 1, "expires_after": 1 }
+        {
+          "op": "set",
+          "target": "initiative",
+          "value": true
+        },
+        {
+          "op": "grant_option",
+          "id": "turn_the_tide",
+          "adds": 1,
+          "expires_after": 1,
+          "on_hit": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 1
+            }
+          ],
+          "on_miss": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
+        }
       ],
       "outcomes": {},
-      "provenance": { "method": "hand", "source": "SRD:1414", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1414",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "end_the_fight",
       "name": "End the Fight",
@@ -159,45 +321,100 @@
       "trigger": {
         "text": "When you make a move to take decisive action, and score a strong hit, you may resolve the outcome of this fight. If you do, roll the challenge dice and compare to your progress. Momentum is ignored on this roll.",
         "method": "player_choice",
-        "roll_options": [{ "using": "progress", "track_type": "combat" }]
+        "roll_options": [
+          {
+            "using": "progress",
+            "track_type": "combat"
+          }
+        ]
       },
       "resolution": "progress_roll",
       "outcomes": {
         "strong_hit": {
           "text": "This foe is no longer in the fight. They are killed, out of action, flee, or surrender as appropriate to the situation and your intent.",
           "effects": [
-            { "op": "clear_progress", "track_type": "combat" },
-            { "op": "set", "target": "initiative", "value": false }
+            {
+              "op": "clear_progress",
+              "track_type": "combat"
+            },
+            {
+              "op": "set",
+              "target": "initiative",
+              "value": false
+            }
           ]
         },
         "weak_hit": {
           "text": "As above, but you must also choose one.",
           "effects": [
-            { "op": "clear_progress", "track_type": "combat" },
-            { "op": "choose",
+            {
+              "op": "clear_progress",
+              "track_type": "combat"
+            },
+            {
+              "op": "choose",
               "prompt": "The fight is over, but choose one cost.",
               "options": [
-                { "label": "It's worse than you thought: Endure Harm.",
-                  "effects": [{ "op": "invoke_move", "move": "endure_harm", "args": { "value": 1 } }] },
-                { "label": "You are overcome: Endure Stress.",
-                  "effects": [{ "op": "invoke_move", "move": "endure_stress", "args": { "value": 1 } }] },
-                { "label": "Your victory is short-lived: A new danger or foe appears, or an existing danger worsens.",
-                  "effects": [] },
-                { "label": "You suffer collateral damage: Something of value is lost or broken.",
-                  "effects": [] },
-                { "label": "You'll pay for it: An objective falls out of reach.", "effects": [] },
-                { "label": "Others won't forget: You are marked for vengeance.", "effects": [] }
-              ] }
+                {
+                  "label": "It's worse than you thought: Endure Harm.",
+                  "effects": [
+                    {
+                      "op": "invoke_move",
+                      "move": "endure_harm",
+                      "args": {
+                        "value": 1
+                      }
+                    }
+                  ]
+                },
+                {
+                  "label": "You are overcome: Endure Stress.",
+                  "effects": [
+                    {
+                      "op": "invoke_move",
+                      "move": "endure_stress",
+                      "args": {
+                        "value": 1
+                      }
+                    }
+                  ]
+                },
+                {
+                  "label": "Your victory is short-lived: A new danger or foe appears, or an existing danger worsens.",
+                  "effects": []
+                },
+                {
+                  "label": "You suffer collateral damage: Something of value is lost or broken.",
+                  "effects": []
+                },
+                {
+                  "label": "You'll pay for it: An objective falls out of reach.",
+                  "effects": []
+                },
+                {
+                  "label": "Others won't forget: You are marked for vengeance.",
+                  "effects": []
+                }
+              ]
+            }
           ]
         },
         "miss": {
           "text": "You have lost this fight. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1428", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1428",
+        "confidence": 1.0
+      }
     },
-
     {
       "id": "battle",
       "name": "Battle",
@@ -206,29 +423,69 @@
         "text": "When you fight a battle, and it happens in a blur, envision your objective and roll.",
         "method": "player_choice",
         "roll_options": [
-          { "using": "stat", "stat": "edge", "text": "Fight at range, or using your speed and the terrain to your advantage" },
-          { "using": "stat", "stat": "heart", "text": "Fight depending on your courage, allies, or companions" },
-          { "using": "stat", "stat": "iron", "text": "Fight in close to overpower your opponents" },
-          { "using": "stat", "stat": "shadow", "text": "Fight using trickery to befuddle your opponents" },
-          { "using": "stat", "stat": "wits", "text": "Fight using careful tactics to outsmart your opponents" }
+          {
+            "using": "stat",
+            "stat": "edge",
+            "text": "Fight at range, or using your speed and the terrain to your advantage"
+          },
+          {
+            "using": "stat",
+            "stat": "heart",
+            "text": "Fight depending on your courage, allies, or companions"
+          },
+          {
+            "using": "stat",
+            "stat": "iron",
+            "text": "Fight in close to overpower your opponents"
+          },
+          {
+            "using": "stat",
+            "stat": "shadow",
+            "text": "Fight using trickery to befuddle your opponents"
+          },
+          {
+            "using": "stat",
+            "stat": "wits",
+            "text": "Fight using careful tactics to outsmart your opponents"
+          }
         ]
       },
       "resolution": "action_roll",
       "outcomes": {
         "strong_hit": {
           "text": "You achieve your objective unconditionally. Take +2 momentum.",
-          "effects": [{ "op": "adjust", "target": "momentum", "value": 2 }]
+          "effects": [
+            {
+              "op": "adjust",
+              "target": "momentum",
+              "value": 2
+            }
+          ]
         },
         "weak_hit": {
           "text": "You achieve your objective, but not without cost. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         },
         "miss": {
           "text": "You are defeated and the objective is lost to you. Pay the Price.",
-          "effects": [{ "op": "invoke_move", "move": "pay_the_price" }]
+          "effects": [
+            {
+              "op": "invoke_move",
+              "move": "pay_the_price"
+            }
+          ]
         }
       },
-      "provenance": { "method": "hand", "source": "SRD:1463", "confidence": 1.0 }
+      "provenance": {
+        "method": "hand",
+        "source": "SRD:1463",
+        "confidence": 1.0
+      }
     }
   ]
 }

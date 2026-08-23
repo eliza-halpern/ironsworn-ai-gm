@@ -350,3 +350,56 @@ class TestDrawTheCircle(unittest.TestCase):
     def test_miss_gives_the_foe_initiative(self):
         self.assertFalse(next(e.value for e in self.move.outcomes["miss"].effects
                               if isinstance(e, SetEffect) and e.target == "initiative"))
+
+
+class TestVerifiedAgainstSRD(unittest.TestCase):
+    """
+    Regression guards for the two bugs the SRD cross-check found.
+
+    The full check lives in tools/verify_against_srd.py and needs the SRD text,
+    which is not vendored. These pin the specific values it caught.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ir = load_system("ironsworn")
+
+    def test_turn_the_tide_grants_momentum_on_a_hit(self):
+        """SRD:1416 — 'add +1 and take +1 momentum on a hit'. The +1 momentum
+        was missing; only the add was encoded."""
+        grant = next(e for e in self.ir.move("turn_the_tide").always
+                     if e.op == "grant_option")
+        self.assertEqual(grant.adds, 1)
+        self.assertEqual([(x.target, x.value) for x in grant.on_hit], [("momentum", 1)])
+
+    def test_turn_the_tide_pays_the_price_on_a_miss(self):
+        """SRD:1418 — 'if you fail to score a hit on that move, you must suffer
+        a dire outcome. Pay the Price.' This was missing entirely."""
+        grant = next(e for e in self.ir.move("turn_the_tide").always
+                     if e.op == "grant_option")
+        self.assertEqual([x.move for x in grant.on_miss], ["pay_the_price"])
+
+    def test_companion_endure_harm_strong_hit_heals_the_companion(self):
+        """SRD:1659 — 'your companion rallies. Give them +1 health.' The outcome
+        had text but an empty effects list."""
+        effects = self.ir.move("companion_endure_harm").outcomes["strong_hit"].effects
+        self.assertEqual(len(effects), 1)
+        self.assertEqual((effects[0].target, effects[0].value, effects[0].scope),
+                         ("health", 1, "companion"))
+
+    def test_companion_endure_harm_applies_harm_to_the_companion(self):
+        setup = self.ir.move("companion_endure_harm").setup
+        self.assertEqual(setup[0].scope, "companion")
+
+    def test_companion_scope_reaches_the_asset_not_the_character(self):
+        """An adjust with companion scope must not touch the character's health."""
+        import random
+        from ruleir.effects import EffectInterpreter
+        from ruleir.loader import load_characters
+        sheet = load_characters(self.ir)["sena-vell"]        # the fixture with a companion
+        before_self, before_comp = sheet.get("health"), sheet.get_companion().health
+        EffectInterpreter(self.ir, random.Random(1)).apply(
+            self.ir.move("companion_endure_harm").outcomes["strong_hit"].effects,
+            sheet, {"value": 1})
+        self.assertEqual(sheet.get("health"), before_self)
+        self.assertEqual(sheet.get_companion().health, min(before_comp + 1, 4))

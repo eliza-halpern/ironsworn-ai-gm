@@ -98,6 +98,9 @@ class Grant:
     adds: int = 0
     applies_to: List[str] = field(default_factory=list)
     uses_left: int = 1
+    # Effects that fire depending on how the move this grant is spent on resolves.
+    on_hit: List[Any] = field(default_factory=list)
+    on_miss: List[Any] = field(default_factory=list)
 
     def applies(self, move_id: str) -> bool:
         return not self.applies_to or move_id in self.applies_to
@@ -377,7 +380,7 @@ class Sheet:
             },
             "grants": [
                 {"id": g.id, "adds": g.adds, "applies_to": list(g.applies_to),
-                 "uses_left": g.uses_left}
+                 "uses_left": g.uses_left}   # conditional effects are re-derived from the IR
                 for g in self.grants
             ],
             "assets": [
