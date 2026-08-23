@@ -136,29 +136,61 @@ Face Danger weak hit (SRD:921), Secure an Advantage strong hit (SRD:955), Enter 
 
 ---
 
-## Settled — deliberate departures from the book, kept
+## Settled — house rules removed
 
-Not bugs. Design decisions that make the game work with an LLM at the table. They move to overlays
-so the canonical layer is a clean statement of the book, and are excluded from Phase 3 scoring.
+These were deliberate departures from the book, added to make play work with an LLM at the table.
+**All are removed.** The canonical layer is now the whole game.
 
-| ID | Rule | Layer | Rationale |
+| ID | Rule | Was | Status |
 |---|---|---|---|
-| D-012 | Pay the Price re-weighted "for TEETH" | `house` | The book's table is swingy; the tuned one has more consistent bite |
-| D-013 | Combat misses remapped into the harm range | `house` | Combat misses that cost nothing physical read as anticlimactic |
-| D-014 | Mercy bounce: +2 momentum after 3 straight misses | `house` | Prevents unrecoverable death spirals in solo play |
-| D-015 | Vow cap | `guards` | An LLM player swears vows compulsively |
-| D-016 | Prep cap on repeated Secure an Advantage | `guards` | Prevents infinite risk-free momentum farming |
-| D-017 | Tactical cooldown on a just-failed move | `guards` | Prevents retry loops on the same failed action |
+| D-012 | Pay the Price re-weighted "for TEETH" | house | canonical version in the IR; legacy path dies with `graph.py` |
+| D-013 | Combat misses remapped into the harm range | house | **removed** |
+| D-014 | Mercy bounce: +2 momentum after 3 straight misses | house | **removed** |
+| D-015 | Vow cap | guards | **removed** |
+| D-016 | Prep cap on repeated Secure an Advantage | guards | **removed** |
+| D-017 | Tactical cooldown on a just-failed move | guards | **removed** |
 
-**`house` vs `guards`** — `house` rules are alternative *game* rules; a human GM could adopt them.
-`guards` are agent-behaviour constraints that are not about Ironsworn at all and should apply to
-every system.
+**D-012 is the one exception, and deliberately so.** Removing the re-weighting from
+`agent/graph.py`'s `apply_pay_the_price` means applying the canonical row's effect instead — but the
+Datasworn rows are prose, so those effects had to be authored. They now exist, attached per row in
+`ironsworn.canonical.ruleir.json`. Back-porting them into `graph.py` would be work on a function
+scheduled for deletion once the IR move path replaces it, so the legacy partition stays until then.
+Until that swap lands, the running engine still has one active house rule. Tracked as
+[O-005](#o-005--legacy-pay-the-price-still-uses-the-house-partition--open).
 
-**Re-evaluate after D-001 and D-008 land.** Several of these were tuned to compensate for the bugs
-above — inflated momentum income and under-damaged foes. With the economy corrected, the game may
-already have the teeth they were added to supply. Keep them behind a flag and measure.
+**Why they existed.** Two reasons, and neither survives contact with the corrected rules.
 
----
+The first was compensation for bugs. D-012 and D-013 added severity to miss outcomes — but misses
+were under-costed only because tier-based momentum (D-001) was handing out +2 on every strong hit
+and fights ran roughly three times too long (D-008). D-014 then softened the death spiral that the
+first two created. The book's own economy, applied correctly, already has the teeth these were
+reaching for.
+
+The second was compensation for a weak model. D-015 through D-017 exist because an early LLM player
+looped: swearing vows compulsively, farming Secure an Advantage, retrying a move that had just
+failed. That is a property of the agent, not of Ironsworn, and it belongs to prompt engineering and
+classifier quality rather than to the rules. Note too that with D-001 fixed, prep farming is no
+longer even profitable — Secure an Advantage now pays +1 on a weak hit rather than +2 plus tier
+momentum, and a miss carries a real Pay the Price cost.
+
+**What replaces them: measurement.** Deleting the guards moves the anti-looping burden onto the
+prompt, which makes it an empirical question rather than a settled one. The classification eval set
+in [Phase 2 §2.1](03-phase-2-equivalence-harness.md#21-two-comparators-different-jobs) gains
+explicit loop metrics — consecutive identical moves, vows opened per session, prep-to-action ratio,
+retry-after-failure rate. If looping returns, it shows up as a number rather than as a vibe, and the
+fix goes in the prompt where it belongs.
+
+**The layering machinery stays.** `canonical` / `house` / `guards` remains in the schema and the
+loader even though nothing now ships in the latter two. It is still what keeps the canonical layer a
+clean, falsifiable claim about the book, and it is the same mechanism homebrew and supplements will
+use ([Phase 4 §4.4](06-phase-4-unknown-systems.md#44-beyond-one-book)). Zero content, machinery
+intact.
+
+**One consequence for the differential test, and it is a good one.** With no house layer, the engine
+and the golden IR make the same claim about Ironsworn, so Phase 3 scores against an unambiguous
+target. The contamination problem described in
+[00-current-state.md §3.3](00-current-state.md#33-the-oracle-is-contaminated-with-house-rules) is
+resolved by deletion rather than by separation.
 
 ## Open — still to decide
 
@@ -179,15 +211,28 @@ already have the teeth they were added to supply. Keep them behind a flag and me
 - **Narrative override** — the GM layer may set the flag when the fiction demands it (disarmed,
   picking up a fallen axe). The flag remains the single source of truth for harm.
 
-### O-002 · Who sets foe and vow rank? · `open`
+### D-019 · The GM agent proposes a rank; the player may override · `settled`
 
-The book has the player or GM set a rank when combat, a journey, or a vow begins (SRD:249). The
-engine hardcodes `DEFAULT_FOE_RANK = DANGEROUS`
-([`graph.py:27-28`](../../agent/graph.py#L27)) and `Rank.DANGEROUS` for vows.
+- **Book** — "You (or the GM) will choose a rank appropriate to the situation" (SRD:249). Ranks are
+  troublesome / dangerous / formidable / extreme / epic.
+- **Engine** — hardcoded `DEFAULT_FOE_RANK = DANGEROUS` for every foe and every vow.
+- **IR** — the move's setup emits a rank proposal; the GM agent picks one from the fiction, the
+  player can override it, and `dangerous` is the fallback when neither speaks.
+- **Why** — rank is the single largest lever on pacing, so a hardcoded default is a real loss of
+  expressiveness; but prompting on every fight is friction the book does not ask for. Proposing with
+  an override keeps the book's intent while staying playable. The fallback keeps replay
+  deterministic when no agent is in the loop.
+- **Interacts with** [D-008](#d-008--harm-is-weapon-based-and-marks-progress-per-point--settled) —
+  with harm corrected, `dangerous` may prove too soft as a default. Re-measure once the corpus runs.
 
-Rank is the single biggest lever on pacing, so defaulting it is a real loss. Options: prompt the
-player (`choose`), let the GM agent judge from the fiction, or keep a default and allow override.
-Interacts with D-008 — with harm corrected, a dangerous default may be too soft.
+### O-005 · Legacy Pay the Price still uses the house partition · `open`
+
+`agent/graph.py:apply_pay_the_price` continues to apply the "TEETH" re-weighting, and so also
+continues to narrate a canonical Datasworn row while applying a different effect (the D-004 bug).
+The canonical replacement is already authored in the IR. This closes when the IR move path replaces
+the legacy function, which is the next milestone after the 35 moves land. Flagged rather than
+silently carried, because until then "all house rules removed" is true of the IR and not yet of the
+running engine.
 
 ### O-003 · Does the IR model packs? · `open`
 

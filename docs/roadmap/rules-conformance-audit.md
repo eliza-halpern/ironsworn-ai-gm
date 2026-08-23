@@ -177,30 +177,45 @@ needed at all.
 
 ---
 
-## Class D — Deliberate house rules
+## Class D — House rules, removed
 
-These are not bugs. They are design decisions that improve play with an LLM at the table. They must
-move to the `house` / `guards` overlays so the canonical layer is a clean statement of the book —
-see [Phase 1 §1.2](02-phase-1-rule-ir.md#12-layering-how-the-oracle-gets-decontaminated).
+These were deliberate departures from the book, added to make play work with an LLM at the table.
+The decision has since been taken to **remove them all**; the canonical layer is the whole game.
 
-| # | Rule | Location | Layer |
+| # | Rule | Location | Status |
 |---|---|---|---|
-| D1 | Pay the Price re-weighted "for TEETH" | [`graph.py:143-165`](../../agent/graph.py#L143) | house |
-| D2 | Combat misses remapped into the harm range | [`graph.py:216-219`](../../agent/graph.py#L216) | house |
-| D3 | Mercy bounce: +2 momentum after 3 straight misses | [`graph.py:1675`](../../agent/graph.py#L1675) | house |
-| D4 | Vow cap | [`graph.py:1163`](../../agent/graph.py#L1163) | guards |
-| D5 | Prep cap on repeated Secure an Advantage | [`graph.py:1208`](../../agent/graph.py#L1208) | guards |
-| D6 | Tactical cooldown on a just-failed move | [`graph.py:1246`](../../agent/graph.py#L1246) | guards |
+| D1 | Pay the Price re-weighted "for TEETH" | [`graph.py:143`](../../agent/graph.py#L143) | canonical version authored in the IR; legacy path pending |
+| D2 | Combat misses remapped into the harm range | `graph.py` | removed |
+| D3 | Mercy bounce: +2 momentum after 3 straight misses | `graph.py` | removed |
+| D4 | Vow cap | `graph.py` | removed |
+| D5 | Prep cap on repeated Secure an Advantage | `graph.py` | removed |
+| D6 | Tactical cooldown on a just-failed move | `graph.py` | removed |
 
-D4–D6 exist because an LLM player will loop on a profitable move forever. That is a property of the
-*agent*, not of Ironsworn, so they belong to the engine and should apply to every system — which is
-why `guards` is a separate concept from a system definition.
+Two reasons they existed, neither of which survives the Class A–C corrections.
 
-Worth re-testing D1–D3 after Class A and C are fixed. Several were tuned to compensate for A1's
-inflated momentum and C6/C7's under-damaged foes. With the economy corrected, the game may already
-have the teeth these were added to supply.
+D1–D3 were compensating for bugs. Misses were under-costed only because tier-based momentum (A1)
+paid +2 on every strong hit, and fights ran roughly three times too long (C6/C7). D3 then softened
+the death spiral the first two produced. Applied correctly, the book's own economy already has the
+teeth these were reaching for.
 
----
+D4–D6 were compensating for a weak model — an early LLM player that swore vows compulsively, farmed
+Secure an Advantage, and retried moves that had just failed. That is a property of the agent, not of
+Ironsworn, and it belongs to prompt engineering. Worth noting that with A1 fixed, prep farming is no
+longer profitable anyway: Secure an Advantage now pays +1 on a weak hit rather than +2 plus tier
+momentum, and a miss carries a real cost.
+
+Removing the guards makes anti-looping an empirical question rather than a settled one, so the
+[Phase 2 classification eval](03-phase-2-equivalence-harness.md#21-two-comparators-different-jobs)
+gains explicit loop metrics: consecutive identical moves, vows opened per session, prep-to-action
+ratio, retry-after-failure rate. If looping returns it shows up as a number, and the fix goes in the
+prompt.
+
+The `canonical` / `house` / `guards` layering stays in the schema and loader with nothing in the
+latter two. It is still what keeps the canonical layer falsifiable, and it is the mechanism homebrew
+and supplements will use.
+
+**This resolves the contamination problem by deletion rather than separation** — the engine and the
+golden IR now make the same claim about Ironsworn, so Phase 3 scores against an unambiguous target.
 
 ## Correct as written
 

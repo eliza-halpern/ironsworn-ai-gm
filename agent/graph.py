@@ -81,8 +81,6 @@ class GraphState(TypedDict):
     pending_moves: List[str]    # Queue: ["pay_the_price", "endure_harm", ...]
     primary_resolved: bool      # True once the main move has been resolved
 
-    # Tactical cooldown (System 2): moves that failed this turn
-    forbidden_moves: List[str]
 
     # Display
     logs: List[str]             # Accumulated messages for this turn
@@ -185,12 +183,6 @@ def apply_pay_the_price(move_id, result, state, mechanics, gm=None, max_depth=4)
             "result": ptp_text,
             "effect": ptp_context_effect,
         })
-
-        # Combat override: if this is a combat miss and the roll would
-        # only deal momentum/narrative, force it into the Harm range.
-        if is_combat_miss and 63 <= roll_val <= 82:
-            roll_val = mechanics.rng.randint(3, 42)  # Remap to Harm range
-            messages.append(f"  (Combat severity: remapped to harm range {roll_val})")
 
         harm_amount = 2 if is_critical else 1  # Crits deal double
 
@@ -838,24 +830,11 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None, rng=None
     _clarify_streak = [0]
     MAX_CLARIFY_STREAK = 2
 
-    # ── Anti-Zombie: consecutive Pay the Price counter ─────
-    #    If the player hits Miss + PtP for MAX_PTP_STREAK turns
-    #    in a row, grant +2 momentum as a "mercy bounce" so the
-    #    game doesn't spiral into a monotonous negative loop.
-    _ptp_streak = [0]
-    MAX_PTP_STREAK = 3
-
     # ── System 2: Tactical Cooldown — forbidden moves ─────
     #    Moves that failed (miss) are locked out until one
     #    successful turn elapses.  Replaces the old "same-move
     #    streak" guard with a stricter, stateful mechanism.
-    _forbidden_moves = []  # type: List[str]
 
-    # ── Anti-Cheese: consecutive prep tracker ──────────────
-    #    If the player uses secure_an_advantage 2+ times in a row,
-    #    force a decisive action next turn.
-    _consecutive_prep = [0]
-    MAX_CONSECUTIVE_PREP = 2
 
     # ── Miss State Injection: track last outcome ──────────
     #    On a miss, inject a narrative context shift so the next
@@ -1135,214 +1114,6 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None, rng=None
                     move_id = "narrative_pushback"
             except Exception:
                 pass  # On failure, let the vow through
-
-        # ══════════════════════════════════════════════════════
-        #  ANTI-CHEESE: VOW CAP — Do not swear a new vow if
-        #  2+ active vows exist and one has < 2 progress.
-        #  (A single active vow at 0 is fine — the player is
-        #   just starting their journey.)
-        # ══════════════════════════════════════════════════════
-        if move_id == "swear_an_iron_vow":
-            existing_vows = state.find_tracks_by_type("vow")
-            if len(existing_vows) >= 2:
-                low_progress_vow = None
-                for _vk, vow in existing_vows.items():
-                    if vow.progress_score < 2:
-                        low_progress_vow = vow
-                        break
-                if low_progress_vow:
-                    cap_msg = (
-                        f"You already have an unfinished oath — *{low_progress_vow.name}* "
-                        f"({low_progress_vow.progress_score}/10). You cannot swear another "
-                        f"until you make meaningful progress on your current quest."
-                    )
-                    reason = (
-                        f"Vow cap: You have {len(existing_vows)} active vows and "
-                        f"'{low_progress_vow.name}' has only "
-                        f"{low_progress_vow.progress_score}/10 progress."
-                    )
-                    state.chat_history.append({"role": "user", "content": user_input})
-                    state.chat_history.append({"role": "assistant", "content": cap_msg})
-                    state.log_history.append(
-                        f"[VOW CAP] Blocked new vow — {low_progress_vow.name} has "
-                        f"progress {low_progress_vow.progress_score}/10"
-                    )
-                    return {
-                        "turn_type": "blocked",
-                        "move_id": "narrative_pushback",
-                        "confidence": 1.0,
-                        "narrative_reply": f"*{cap_msg}*",
-                        "pushback_reason": reason,
-                        "target_name": target_name,
-                        "logs": [
-                            f"⛔ VOW CAP: Blocked swear_an_iron_vow — "
-                            f"'{low_progress_vow.name}' has only "
-                            f"{low_progress_vow.progress_score}/10 progress"
-                        ],
-                    }
-
-        # ══════════════════════════════════════════════════════
-        #  ANTI-CHEESE: PREP CAP — If the last 2 moves were
-        #  secure_an_advantage, force a decisive move next.
-        # ══════════════════════════════════════════════════════
-        if move_id == "secure_an_advantage":
-            _consecutive_prep[0] += 1
-        else:
-            _consecutive_prep[0] = 0
-
-        if _consecutive_prep[0] > MAX_CONSECUTIVE_PREP:
-            cap_msg = (
-                "You've prepared enough. The moment demands action, not more planning. "
-                "Strike, fight, journey onward, or compel — but stop stalling."
-            )
-            reason = (
-                f"Prep cap: You used Secure an Advantage {_consecutive_prep[0]} times "
-                f"in a row. Time to take a decisive action."
-            )
-            state.chat_history.append({"role": "user", "content": user_input})
-            state.chat_history.append({"role": "assistant", "content": cap_msg})
-            state.log_history.append(
-                f"[PREP CAP] Blocked {_consecutive_prep[0]}th consecutive secure_an_advantage"
-            )
-            _consecutive_prep[0] = 0
-            return {
-                "turn_type": "blocked",
-                "move_id": "narrative_pushback",
-                "confidence": 1.0,
-                "narrative_reply": f"*{cap_msg}*",
-                "pushback_reason": reason,
-                "target_name": "",
-                "logs": [
-                    f"⛔ PREP CAP: Blocked secure_an_advantage — "
-                    f"{MAX_CONSECUTIVE_PREP}+ consecutive preps. "
-                    f"Must take a decisive action."
-                ],
-            }
-
-        # ══════════════════════════════════════════════════════
-        #  System 2: TACTICAL COOLDOWN — If the classified move
-        #  is in the forbidden_moves list (failed last turn),
-        #  reject it with a narrative pushback and force the
-        #  player to try a different approach.
-        # ══════════════════════════════════════════════════════
-        if move_id in _forbidden_moves and move_id not in (
-            "narrative_only", "narrative_pushback", "strike", "clash",
-            "enter_the_fray", "end_the_fight",  # Never block combat in-progress
-        ):
-            block_reasons = {
-                "heal": "Your supplies are spent and the wound resists further treatment. You must try a different approach.",
-                "resupply": "You've scoured every corner — there's nothing left to find here. Move on.",
-                "make_camp": "This place offers no more rest. The ground is cold and hostile.",
-                "gather_information": "You've learned all you can. The trail leads elsewhere.",
-                "compel": "They've stopped listening. Further words will only bring steel.",
-                "face_danger": "The same danger blocks you. You need a different approach.",
-                "secure_an_advantage": "You've prepared all you can. It's time to act.",
-            }
-            block_msg = block_reasons.get(
-                move_id,
-                "You are too shaken to try that again immediately. You must try a different approach.",
-            )
-            reason = (
-                f"Cooldown: {move_id.replace('_', ' ').title()} failed recently. "
-                f"You must try a different approach first."
-            )
-            full_reply = f"*{block_msg}*"
-            state.chat_history.append({"role": "user", "content": user_input})
-            state.chat_history.append({"role": "assistant", "content": full_reply})
-            state.log_history.append(f"[COOLDOWN] {move_id} is forbidden (failed last turn)")
-            return {
-                "turn_type": "blocked",
-                "move_id": "narrative_pushback",
-                "confidence": 1.0,
-                "narrative_reply": full_reply,
-                "pushback_reason": reason,
-                "forbidden_moves": list(_forbidden_moves),
-                "logs": [
-                    f"⛔ TACTICAL COOLDOWN: {move_id} forbidden (failed recently) "
-                    f"— blocked. Forbidden list: {_forbidden_moves}"
-                ],
-            }
-
-        # ══════════════════════════════════════════════════════
-        #  MISS STATE INJECTION — If the last turn was a miss,
-        #  inject context so the fiction moves forward even if
-        #  the player tries to retry the exact same action.
-        # ══════════════════════════════════════════════════════
-        if _last_outcome_was_miss[0] and _last_miss_context[0]:
-            # Prepend the consequence context to the chat history so the
-            # LLM is aware the situation has changed since the miss.
-            miss_shift = (
-                f"[GM NOTE: The last action FAILED. The situation shifted: "
-                f"{_last_miss_context[0]}. The player cannot simply retry — "
-                f"something has changed.]"
-            )
-            if state.chat_history and state.chat_history[-1]["role"] == "assistant":
-                state.chat_history[-1]["content"] += f"\n\n{miss_shift}"
-            _last_outcome_was_miss[0] = False
-            _last_miss_context[0] = ""
-
-        # ── Add to chat history ──
-        state.chat_history.append({"role": "user", "content": user_input})
-
-        # ── Handle narrative/pushback ──
-        if move_id == "narrative_pushback":
-            # The LLM flagged this as fiction-breaking. Generate a justification
-            # and a brief in-character redirection.
-            pushback_categories = [
-                "Physically impossible or nonsensical in this world",
-                "Meta-gaming or out-of-world reference",
-                "Anachronism that breaks the dark-ages tone",
-                "Joke, trivial, or grotesque action unfit for Ironsworn",
-            ]
-            # Ask the LLM to pick a category and give a brief reason
-            reason_prompt = (
-                f"The player said: \"{user_input}\"\n"
-                f"You classified this as narrative_pushback. Pick the best reason:\n"
-                + "\n".join(f"{i+1}. {cat}" for i, cat in enumerate(pushback_categories))
-                + "\n\nRespond with ONLY the number and a 1-sentence explanation. "
-                "Example: '1. You cannot eat a mountain — it is not physically possible.'"
-            )
-            try:
-                reason_resp = gm.client.chat.completions.create(
-                    model=gm.model_name,
-                    messages=[{"role": "user", "content": reason_prompt}],
-                    max_tokens=80,
-                    temperature=0.3,
-                )
-                raw_reason = reason_resp.choices[0].message.content.strip()
-                # Extract the category number if present
-                cat_num = None
-                for i in range(len(pushback_categories)):
-                    if raw_reason.startswith(str(i + 1)):
-                        cat_num = i
-                        break
-                if cat_num is not None:
-                    pushback_reason = f"{pushback_categories[cat_num]}: {raw_reason.lstrip('0123456789. ')}"
-                else:
-                    pushback_reason = raw_reason
-            except Exception:
-                pushback_reason = "The GM deemed this action inappropriate for the fiction."
-
-            reply = gm.respond_narrative(
-                user_input, state.log_history, hero.name, state.chat_history
-            )
-            goal_note = f" [Goal: {presumed_goal}]" if presumed_goal else ""
-            return {
-                "turn_type": "pushback",
-                "move_id": move_id,
-                "confidence": confidence,
-                "narrative_reply": reply or "",
-                "pushback_reason": pushback_reason,
-                "target_name": target_name,
-                "logs": [f"Pushback: {move_id}{goal_note} — {pushback_reason}"],
-            }
-
-        if move_id == "narrative_only":
-            reply = gm.respond_narrative(
-                user_input, state.log_history, hero.name, state.chat_history
-            )
-            goal_note = f" [Goal: {presumed_goal}]" if presumed_goal else ""
-            logs = [f"Narrative: {move_id}{goal_note}"]
 
             # ── RESOURCE GUARD: auto-deduct supply/health/spirit ──
             # If perceive_intent flagged a resource_cost, deduct it even
@@ -1646,19 +1417,7 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None, rng=None
             ptp_msgs = apply_pay_the_price(move_id, result, state, mechanics, gm=gm)
             if ptp_msgs:
                 suffer_msgs.extend(ptp_msgs)
-                # Track consecutive PtP streak for anti-zombie guard
-                _ptp_streak[0] += 1
-                if _ptp_streak[0] >= MAX_PTP_STREAK:
-                    mercy_bonus = 2
-                    state.update_resource("momentum", mercy_bonus)
-                    suffer_msgs.append(
-                        f"Mercy bounce: {_ptp_streak[0]} consecutive misses — "
-                        f"+{mercy_bonus} momentum -> {state.get_stat('momentum')}"
-                    )
-                    _ptp_streak[0] = 0
-            else:
-                # Reset streak on non-miss turns
-                _ptp_streak[0] = 0
+                # A miss costs what the book says it costs, and no more.
 
             # Check game over
             if is_game_over(suffer_msgs):
@@ -1681,19 +1440,15 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None, rng=None
 
             logs.extend(mech_lines)
 
-            # ── MISS STATE INJECTION + TACTICAL COOLDOWN ──
+            # ── MISS STATE INJECTION ──
             is_miss = result.outcome in (OutcomeType.FAILURE, OutcomeType.CRITICAL_FAILURE)
             miss_flag = False
             if is_miss:
                 miss_flag = True
                 _last_outcome_was_miss[0] = True
 
-                # System 2: Add failed move to forbidden list
-                if move_id not in _forbidden_moves:
-                    _forbidden_moves.append(move_id)
-                    logs.append(f"⛔ COOLDOWN: {move_id} added to forbidden list")
-
-                # Generate a brief fiction shift so the player can't blindly retry.
+                # A brief fiction shift, so a retry faces a changed situation.
+                # This is narrative colour, not a mechanical block.
                 ptp_context = ""
                 for msg in suffer_msgs:
                     if "Pay the Price" in msg:
@@ -1714,10 +1469,6 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None, rng=None
             else:
                 _last_outcome_was_miss[0] = False
                 _last_miss_context[0] = ""
-                # System 2: Clear forbidden list on a successful turn
-                if _forbidden_moves:
-                    logs.append(f"✅ COOLDOWN CLEARED: {_forbidden_moves}")
-                    _forbidden_moves.clear()
 
             # Log the turn
             state.log_history.append(f"Action: {graph_state['user_input']} -> {result.outcome.value}")
@@ -1733,7 +1484,6 @@ def build_turn_graph(gm, state, mechanics, rulebook, hero, logger=None, rng=None
                 "logs": logs,
                 "game_over": game_over_flag,
                 "last_action_was_miss": miss_flag,
-                "forbidden_moves": list(_forbidden_moves),
                 "proposal_text": graph_state.get("proposal_text", "") + "\n\n" + "\n".join(mech_lines),
             }
 
