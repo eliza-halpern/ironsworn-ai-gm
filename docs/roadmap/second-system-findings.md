@@ -179,11 +179,30 @@ them* — so it cannot answer "do you still have the torch?", cannot make a bulk
 and cannot represent Fatigue as an item that occupies one. The same gap covers D&D spell slots and
 any ammunition-as-items system.
 
-**Left unfixed, deliberately.** It is additive — a new sheet concept alongside resources, not a
-reshape of one — and neither Ironsworn nor Blades needs it. Designing an inventory model without a
-system actually running on it is how a schema acquires features for imaginary games. It gets built
-when a system that needs it is being ported, and the shape of that system decides the shape of the
-model. Recorded here so it is a known limit rather than a surprise.
+**Now fixed**, driven by two real instances rather than one. Deferring it was the wrong call, and
+for a reason worth recording: a format whose stated goal is universality cannot carry a known
+"cannot express this system" and call the omission discipline. "Additive, so defer" is a schedule
+decision, not a design principle, and describing it as avoiding bloat conflated the two.
+
+The legitimate version of that concern is narrower: the risk is not *quantity* of features but
+features designed with **no driving example**, because a wrong abstraction costs more than a missing
+one — a missing one is visible, a wrong one gets built on. So the fix was designed from three real
+inventory models side by side rather than from Cairn alone:
+
+| System | Shape |
+|---|---|
+| Cairn | capacity 10, items sized 1–2, Fatigue is a non-item entry that still occupies a slot, full inventory → 0 HP |
+| Blades | capacity chosen per score from load level (3/5/6, or 5/7/8 with Mule), items checked as used |
+| D&D spell slots | counters keyed by level — **not contents**, and scalar resources already express them |
+
+The first two share one shape: a **container with a capacity and sized entries**. The third does
+not, and is deliberately excluded rather than forced in — that exclusion is the part that makes the
+abstraction driven rather than speculative.
+
+`ContainerDef` adds `capacity` (literal or expression, so Blades reads its load level) and
+`on_full_move` (so Cairn drops you to 0 HP). Effects gain `add_item` / `remove_item`; expressions
+gain `has(items, id)` and a `<container>_used` count, so a rule can ask *whether you still have the
+torch* — the thing a counter cannot answer. 18 tests, both systems.
 
 ### Stopping rule
 
@@ -191,9 +210,21 @@ Set before the probe ran: **if it is additive-only, stop and start Phase 3; if i
 shape assumption, the format needs more work first.**
 
 It was additive-only. Two of three inverted axes needed no changes at all, which is meaningfully
-different from Blades, where two of nine findings were shape assumptions. That is the convergence
-signal — the format's *shape* now looks right, and what remains are features rather than
-rethinks.
+different from Blades, where two of nine findings were shape assumptions.
+
+That ratio is the honest measure of universality, and it is the number to keep reporting as systems
+land — not "is the format universal yet", which is asymptotic and unanswerable, but **how much each
+new system reshapes versus extends**:
+
+| System | Findings | Shape reshapes | Additive |
+|---|---|---:|---:|
+| Blades in the Dark | 9 | 2 | 7 |
+| Cairn | 1 | 0 | 1 |
+
+Two distinct claims sit behind the word "universal" and are worth keeping apart. The **runtime** is
+universal in a checkable sense: the engine contains no game vocabulary, and tests grep for it. The
+**format** is universal-so-far, an empirical claim that strengthens with each port and is never
+finished. Phase 3's reach is bounded by the second, not the first.
 
 ---
 

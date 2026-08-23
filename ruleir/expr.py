@@ -123,6 +123,7 @@ class ExpressionEvaluator:
         "highest": lambda xs: max(xs) if xs else 0,
         "lowest": lambda xs: min(xs) if xs else 0,
         "count_matching": lambda xs, v: sum(1 for x in xs if x == v),
+        "has": lambda xs, v: v in (xs or []),
     }
 
     def __init__(self, rng: Optional[random.Random] = None):

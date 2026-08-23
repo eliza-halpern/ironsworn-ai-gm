@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from ruleir.expr import ExpressionEvaluator
 from ruleir.schema import ResourceDef, RuleIR, SheetSchema
 
-__all__ = ["ProgressTrack", "Grant", "Asset", "Sheet", "SheetError"]
+__all__ = ["ProgressTrack", "Grant", "Asset", "Item", "Sheet", "SheetError"]
 
 
 class SheetError(ValueError):
@@ -66,6 +66,16 @@ class ProgressTrack:
         partial = self.ticks % self.ticks_per_box
         bar = "■" * full + ("◧" if partial else "") + "□" * (self.boxes - full - (1 if partial else 0))
         return f"[{bar}] {full}/{self.boxes} ({self.rank})"
+
+
+@dataclass
+class Item:
+    """One entry in a container. `size` lets a bulky item occupy two slots."""
+
+    id: str
+    name: str = ""
+    size: int = 1
+    tags: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -128,6 +138,7 @@ class Sheet:
         self.tracks: Dict[str, Dict[str, ProgressTrack]] = {}
         self.grants: List[Grant] = []
         self.assets: List[Asset] = []
+        self.containers: Dict[str, List[Item]] = {c.id: [] for c in schema.containers}
         self.xp_earned: int = 0
         self.xp_spent: int = 0
 
@@ -145,7 +156,9 @@ class Sheet:
             **self.resources,
             **{k: v for k, v in self.flags.items()
                if isinstance(v, (int, float, bool, str))},
+            **{f"{c.id}_used": self.slots_used(c.id) for c in self.schema.containers},
             "conditions": sorted(self.conditions),
+            "items": sorted(i.id for bucket in self.containers.values() for i in bucket),
             "stats": dict(self.stats),
         }
         if include_derived:
@@ -328,6 +341,47 @@ class Sheet:
     def tracks_of(self, track_type: str) -> Dict[str, ProgressTrack]:
         return dict(self.tracks.get(track_type, {}))
 
+    # ── containers ──────────────────────────────────────────────────
+
+    def _container_def(self, container: str):
+        for c in self.schema.containers:
+            if c.id == container:
+                return c
+        raise SheetError(f"unknown container {container!r}")
+
+    def capacity(self, container: str) -> int:
+        """Slots available. May be an expression — Blades reads the load level."""
+        cd = self._container_def(container)
+        if isinstance(cd.capacity, str):
+            return int(self.expr.eval_int(cd.capacity, self.eval_context()).value)
+        return int(cd.capacity)
+
+    def slots_used(self, container: str) -> int:
+        return sum(i.size for i in self.containers.get(container, []))
+
+    def slots_free(self, container: str) -> int:
+        return max(0, self.capacity(container) - self.slots_used(container))
+
+    def is_full(self, container: str) -> bool:
+        return self.slots_used(container) >= self.capacity(container)
+
+    def has_item(self, container: str, item_id: str) -> bool:
+        return any(i.id == item_id for i in self.containers.get(container, []))
+
+    def add_item(self, container: str, item: Item) -> bool:
+        """Add an item. Returns whether the container became full."""
+        self._container_def(container)
+        self.containers.setdefault(container, []).append(item)
+        return self.is_full(container)
+
+    def remove_item(self, container: str, item_id: str) -> bool:
+        bucket = self.containers.get(container, [])
+        for i, item in enumerate(bucket):
+            if item.id == item_id:
+                bucket.pop(i)
+                return True
+        return False
+
     # ── assets and companions ───────────────────────────────────────
 
     def add_asset(self, asset: Asset) -> Asset:
@@ -403,6 +457,9 @@ class Sheet:
                  "uses_left": g.uses_left}   # conditional effects are re-derived from the IR
                 for g in self.grants
             ],
+            "containers": {k: [{"id": i.id, "name": i.name, "size": i.size,
+                                "tags": list(i.tags)} for i in v]
+                           for k, v in self.containers.items()},
             "assets": [
                 {"name": a.name, "category": a.category, "abilities": list(a.abilities),
                  "health": a.health, "max_health": a.max_health,
@@ -431,6 +488,8 @@ class Sheet:
                 )
         sheet.grants = [Grant(**g) for g in data.get("grants", [])]
         sheet.assets = [Asset(**a) for a in data.get("assets", [])]
+        for cid, items in data.get("containers", {}).items():
+            sheet.containers[cid] = [Item(**i) for i in items]
         return sheet
 
     @classmethod

@@ -27,7 +27,8 @@ __all__ = [
     "Layer", "Provenance", "StatDef", "ResourceDef", "ConditionDef", "RankDef",
     "TrackConfig", "SheetSchema", "Tier", "MatchModifier", "ResolutionProfile",
     "Effect", "AdjustEffect", "SetEffect", "AddConditionEffect", "RemoveConditionEffect",
-    "MarkProgressEffect", "ClearProgressEffect", "RollTableEffect", "InvokeMoveEffect",
+    "MarkProgressEffect", "ClearProgressEffect", "AddItemEffect", "RemoveItemEffect",
+    "ContainerDef", "RollTableEffect", "InvokeMoveEffect",
     "ChooseEffect", "ChooseOption", "GrantOptionEffect", "Outcome", "OutcomeRule", "Trigger",
     "RollOption", "Move", "TableRow", "Table", "RuleIR",
 ]
@@ -106,6 +107,35 @@ class ResourceDef(_Base):
     overflow_reset: Optional[int] = None
 
 
+class ContainerDef(_Base):
+    """
+    A bounded collection of items — inventory, load, a spell satchel.
+
+    Distinct from a resource because a resource is a *number* and a container
+    has *contents*: a counter can say six of ten slots are used, but not whether
+    the torch is one of them.
+
+    Designed from two real instances rather than invented:
+
+      Cairn   ten slots; most items take one, bulky items take two, Fatigue is a
+              non-item entry that still occupies a slot, and a full inventory
+              drops the character to 0 HP.
+      Blades  capacity set per score by load level (3/5/6, or 5/7/8 with the
+              Mule ability), items checked off as they are used.
+
+    D&D-style spell slots are deliberately *not* modelled here: they are
+    counters keyed by level, not contents, and scalar resources already cover
+    them.
+    """
+
+    id: str
+    name: Optional[str] = None
+    # Literal, or an expression — Blades' capacity comes from the chosen load level.
+    capacity: Union[int, str] = 0
+    # Move to make when the container fills (Cairn: reduced to 0 HP).
+    on_full_move: Optional[str] = None
+
+
 class ConditionDef(_Base):
     """A debility: wounded, shaken, unprepared."""
 
@@ -144,6 +174,7 @@ class SheetSchema(_Base):
     stats: List[StatDef] = Field(default_factory=list)
     resources: List[ResourceDef] = Field(default_factory=list)
     conditions: List[ConditionDef] = Field(default_factory=list)
+    containers: List[ContainerDef] = Field(default_factory=list)
     tracks: TrackConfig = Field(default_factory=TrackConfig)
     # Simple typed fields with no track semantics, e.g. Ironsworn's initiative
     # boolean (SRD:1365) or a weapon class.
@@ -262,6 +293,21 @@ class ClearProgressEffect(_EffectBase):
     track: Optional[str] = None
 
 
+class AddItemEffect(_EffectBase):
+    op: Literal["add_item"] = "add_item"
+    container: str
+    item: str
+    name: Optional[str] = None
+    size: Union[int, str] = 1
+    tags: List[str] = Field(default_factory=list)
+
+
+class RemoveItemEffect(_EffectBase):
+    op: Literal["remove_item"] = "remove_item"
+    container: str
+    item: str
+
+
 class RollTableEffect(_EffectBase):
     op: Literal["roll_table"] = "roll_table"
     table: str
@@ -319,8 +365,8 @@ class GrantOptionEffect(_EffectBase):
 Effect = Annotated[
     Union[
         AdjustEffect, SetEffect, AddConditionEffect, RemoveConditionEffect,
-        MarkProgressEffect, ClearProgressEffect, RollTableEffect,
-        InvokeMoveEffect, ChooseEffect, GrantOptionEffect,
+        MarkProgressEffect, ClearProgressEffect, AddItemEffect, RemoveItemEffect,
+        RollTableEffect, InvokeMoveEffect, ChooseEffect, GrantOptionEffect,
     ],
     Field(discriminator="op"),
 ]

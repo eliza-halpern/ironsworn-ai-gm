@@ -24,11 +24,11 @@ from typing import Any, Callable, Dict, List, Optional
 
 from ruleir.expr import ExpressionEvaluator
 from ruleir.schema import (
-    AddConditionEffect, AdjustEffect, ChooseEffect, ClearProgressEffect,
+    AddConditionEffect, AddItemEffect, AdjustEffect, ChooseEffect, ClearProgressEffect,
     GrantOptionEffect, InvokeMoveEffect, MarkProgressEffect, RemoveConditionEffect,
-    RollTableEffect, RuleIR, SetEffect,
+    RemoveItemEffect, RollTableEffect, RuleIR, SetEffect,
 )
-from ruleir.sheet import Grant, Sheet
+from ruleir.sheet import Grant, Item, Sheet
 
 __all__ = ["EffectLog", "PendingChoice", "EffectInterpreter", "EffectError"]
 
@@ -245,6 +245,29 @@ class EffectInterpreter:
         return [EffectLog(op="clear_progress", target=removed.name,
                           message=f"{removed.name}: track cleared")]
 
+    def _add_item(self, e: AddItemEffect, sheet, context, depth) -> List[EffectLog]:
+        size = self._amount(e.size, sheet, context)
+        item = Item(id=e.item, name=e.name or e.item, size=size, tags=list(e.tags))
+        became_full = sheet.add_item(e.container, item)
+        logs = [EffectLog(op="add_item", target=e.container, value=e.item,
+                          message=f"{item.name} added to {e.container} "
+                                  f"({sheet.slots_used(e.container)}/{sheet.capacity(e.container)})",
+                          detail={"size": size})]
+        # Cairn: filling every slot drops the character to 0 HP.
+        if became_full:
+            cd = sheet._container_def(e.container)
+            if cd.on_full_move and self.invoke_move:
+                logs.append(EffectLog(op="container_full", target=e.container,
+                                      message=f"{e.container} is full"))
+                logs.extend(self.invoke_move(cd.on_full_move, {}, depth + 1))
+        return logs
+
+    def _remove_item(self, e: RemoveItemEffect, sheet, context, depth) -> List[EffectLog]:
+        if sheet.remove_item(e.container, e.item):
+            return [EffectLog(op="remove_item", target=e.container, value=e.item,
+                              message=f"{e.item} removed from {e.container}")]
+        return []
+
     def _roll_table(self, e: RollTableEffect, sheet, context, depth) -> List[EffectLog]:
         table = self.ir.table(e.table)
         if table is None:
@@ -322,6 +345,8 @@ class EffectInterpreter:
         RemoveConditionEffect: _remove_condition,
         MarkProgressEffect: _mark_progress,
         ClearProgressEffect: _clear_progress,
+        AddItemEffect: _add_item,
+        RemoveItemEffect: _remove_item,
         RollTableEffect: _roll_table,
         InvokeMoveEffect: _invoke_move,
         ChooseEffect: _choose,
